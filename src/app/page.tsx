@@ -4,12 +4,12 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { SignInButton, UserButton, useUser } from "@clerk/nextjs";
-import { ArrowRight, BookOpen, Check, Crown, Gamepad2, Sparkles, Users } from "lucide-react";
+import { ArrowRight, Check, Code2, Users } from "lucide-react";
 
 const themePresets = ["Neo-brutalist", "Glassmorphism", "Retro terminal", "Minimal editorial"];
 
-const inputClass = "w-full rounded-xl border border-white/[0.09] bg-[#0b0d16] px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-violet-400/60 focus:ring-2 focus:ring-violet-500/10";
-const labelClass = "mb-2 block text-sm font-medium text-slate-300";
+const inputClass = "w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10";
+const labelClass = "mb-2 block text-sm font-medium text-slate-700";
 
 export default function HomePage() {
   const { isLoaded, isSignedIn, user } = useUser();
@@ -81,49 +81,50 @@ export default function HomePage() {
   }
 
   return (
-    <main className="min-h-screen px-4 pb-14 pt-5 sm:px-7 sm:pt-8">
-      <header className="mx-auto flex max-w-7xl items-center justify-between">
-        <Link href="/" className="flex items-center gap-2.5 text-sm font-semibold tracking-wide text-white">
-          <span className="grid size-9 place-items-center rounded-xl bg-violet-500 text-white shadow-lg shadow-violet-950/50">
-            <Gamepad2 size={19} />
+    <main className="min-h-screen bg-[#f5f7fa] px-4 pb-14 pt-5 text-slate-900 sm:px-7 sm:pt-7">
+      <header className="mx-auto flex max-w-7xl items-center justify-between border-b border-slate-200 pb-4">
+        <Link href="/" className="flex items-center gap-2.5 text-[15px] font-semibold tracking-tight text-slate-900">
+          <span className="grid size-9 place-items-center rounded-lg bg-slate-900 text-white">
+            <Code2 size={18} />
           </span>
-          PROMPT <span className="-ml-2 text-violet-300">ARENA</span>
+          DevArena
         </Link>
         <div className="flex items-center gap-3">
           {isLoaded && isSignedIn ? (
             <>
-              <span className="hidden text-sm text-slate-400 sm:inline">Hey, {user?.firstName || "builder"}</span>
+              <span className="hidden text-sm text-slate-500 sm:inline">{user?.firstName || "Account"}</span>
               <UserButton />
             </>
           ) : isLoaded ? (
             <SignInButton mode="modal">
-              <button className="rounded-full border border-white/10 px-4 py-2 text-sm text-slate-200 transition hover:border-violet-400/50 hover:bg-white/5">
+              <button className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50">
                 Sign in
               </button>
             </SignInButton>
-          ) : <span className="size-8 animate-pulse rounded-full bg-white/10" />}
+          ) : <span className="size-8 animate-pulse rounded-full bg-slate-200" />}
         </div>
       </header>
 
-      <section className="mx-auto max-w-7xl pb-7 pt-10 text-center sm:pb-9 sm:pt-12">
-        <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-violet-400/20 bg-violet-400/[0.07] px-3 py-1.5 text-[10px] font-medium tracking-[0.16em] text-violet-200">
-          <Sparkles size={12} /> CLASSROOM BUILD ARENA
+      <section className="mx-auto max-w-7xl pb-8 pt-12 sm:pb-10 sm:pt-16">
+        <div className="mb-3 text-xs font-semibold uppercase tracking-[0.13em] text-blue-700">
+          BSIT · WEB DEVELOPMENT
         </div>
-        <h1 className="mx-auto max-w-4xl text-4xl font-semibold leading-[1.08] tracking-tight text-white sm:text-6xl">
-          Build. <span className="bg-gradient-to-r from-violet-300 via-fuchsia-300 to-cyan-200 bg-clip-text text-transparent">Compete.</span> Win.
+        <h1 className="max-w-3xl text-4xl font-semibold leading-tight tracking-[-0.035em] text-slate-950 sm:text-5xl">
+          Build, learn, <span className="text-blue-700">compete.</span>
         </h1>
+        <p className="mt-3 text-base text-slate-600">A coding arena for the classroom.</p>
       </section>
 
-      {error && <p role="alert" className="mx-auto mt-4 max-w-7xl rounded-xl border border-rose-400/20 bg-rose-400/[0.07] px-4 py-3 text-sm text-rose-200">{error}</p>}
+      {error && <p role="alert" className="mx-auto mb-4 max-w-7xl rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
 
       <section className="mx-auto grid max-w-7xl gap-5 lg:grid-cols-[1.5fr_0.8fr]">
-        <article className="rounded-3xl border border-white/[0.09] bg-gradient-to-b from-[#12141f] to-[#0e1019] p-5 shadow-2xl shadow-black/25 sm:p-8">
-          <div className="mb-7 flex items-center justify-between gap-4 border-b border-white/[0.07] pb-5">
+        <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7 lg:p-8">
+          <div className="mb-6 flex items-center justify-between gap-4 border-b border-slate-200 pb-5">
             <div>
-              <div className="mb-3 flex size-10 items-center justify-center rounded-xl border border-violet-300/15 bg-violet-300/[0.08] text-violet-200"><Crown size={18} /></div>
-              <h2 className="text-xl font-semibold tracking-tight text-white">Create a room</h2>
+              <h2 className="text-xl font-semibold tracking-tight text-slate-950">Create a room</h2>
+              <p className="mt-1 text-sm text-slate-500">Configure a new round.</p>
             </div>
-            <span className="rounded-full border border-white/[0.09] bg-white/[0.025] px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.16em] text-slate-400">Host setup</span>
+            <span className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">Host</span>
           </div>
 
           <form onSubmit={createRoom} className="space-y-6">
@@ -140,9 +141,9 @@ export default function HomePage() {
                   ["manual", "Manual code"],
                   ["mixed", "Mixed arena"],
                 ] as const).map(([value, name]) => (
-                  <button type="button" aria-pressed={mode === value} key={value} onClick={() => setMode(value)} className={`flex min-h-12 items-center justify-between rounded-xl border px-3.5 text-left transition ${mode === value ? "border-violet-400/55 bg-violet-400/[0.08] shadow-[inset_0_0_0_1px_rgba(167,139,250,0.08)]" : "border-white/[0.08] bg-black/10 hover:border-white/20 hover:bg-white/[0.02]"}`}>
-                    <span className={`text-sm font-medium ${mode === value ? "text-violet-100" : "text-slate-300"}`}>{name}</span>
-                    {mode === value && <Check size={15} className="text-violet-200" />}
+                  <button type="button" aria-pressed={mode === value} key={value} onClick={() => setMode(value)} className={`flex min-h-11 items-center justify-between rounded-lg border px-3.5 text-left transition ${mode === value ? "border-blue-600 bg-blue-50 text-blue-800" : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"}`}>
+                    <span className="text-sm font-medium">{name}</span>
+                    {mode === value && <Check size={15} className="text-blue-700" />}
                   </button>
                 ))}
               </div>
@@ -154,65 +155,62 @@ export default function HomePage() {
             </div>
 
             {mode !== "prompt" && (
-              <div className="rounded-2xl border border-white/[0.07] bg-black/15 p-4">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <label className={labelClass} htmlFor="design-theme">Design theme {mode === "mixed" && <span className="font-normal text-slate-500">(for manual builders)</span>}</label>
                 <select id="design-theme" className={inputClass} value={theme} onChange={(event) => setTheme(event.target.value)}>
                   {themePresets.map((item) => <option key={item}>{item}</option>)}
                 </select>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {themePresets.map((item) => <button key={item} type="button" onClick={() => setTheme(item)} className={`rounded-full border px-3 py-1 text-xs transition ${theme === item ? "border-cyan-300/40 bg-cyan-300/10 text-cyan-100" : "border-white/[0.08] text-slate-400 hover:text-white"}`}>{item}</button>)}
-                </div>
               </div>
             )}
 
-            <div className="rounded-2xl border border-white/[0.07] bg-black/[0.12] p-4 sm:p-5">
-              <p className="mb-4 text-[10px] font-medium uppercase tracking-[0.18em] text-slate-500">Round settings</p>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+              <p className="mb-4 text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Round settings</p>
               <div className="grid gap-4 sm:grid-cols-3">
-              <div>
-                <label className={labelClass} htmlFor="max-players">Max players</label>
-                <div className="relative">
-                  <Users className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" size={15} />
-                  <input id="max-players" type="number" min="2" max="50" required className={`${inputClass} pl-9`} value={maxPlayers} onChange={(event) => setMaxPlayers(event.target.value)} />
+                <div>
+                  <label className={labelClass} htmlFor="max-players">Max players</label>
+                  <div className="relative">
+                    <Users className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
+                    <input id="max-players" type="number" min="2" max="50" required className={`${inputClass} pl-9`} value={maxPlayers} onChange={(event) => setMaxPlayers(event.target.value)} />
+                  </div>
                 </div>
-              </div>
-              <div>
-                <label className={labelClass} htmlFor="duration">Round duration</label>
-                <select id="duration" className={inputClass} value={durationSec} onChange={(event) => setDurationSec(event.target.value)}>
-                  <option value="180">3 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option><option value="900">15 minutes</option>
-                </select>
-              </div>
-              <div>
-                <label className={labelClass} htmlFor="prompt-limit">Prompts per player</label>
-                <select id="prompt-limit" className={inputClass} value={promptLimit} onChange={(event) => setPromptLimit(event.target.value)}>
-                  {Array.from({ length: 10 }, (_, index) => index + 1).map((count) => <option key={count} value={count}>{count} {count === 1 ? "prompt" : "prompts"}</option>)}
-                </select>
-              </div>
+                <div>
+                  <label className={labelClass} htmlFor="duration">Round duration</label>
+                  <select id="duration" className={inputClass} value={durationSec} onChange={(event) => setDurationSec(event.target.value)}>
+                    <option value="180">3 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option><option value="900">15 minutes</option>
+                  </select>
+                </div>
+                <div>
+                  <label className={labelClass} htmlFor="prompt-limit">Prompts per player</label>
+                  <select id="prompt-limit" className={inputClass} value={promptLimit} onChange={(event) => setPromptLimit(event.target.value)}>
+                    {Array.from({ length: 10 }, (_, index) => index + 1).map((count) => <option key={count} value={count}>{count} {count === 1 ? "prompt" : "prompts"}</option>)}
+                  </select>
+                </div>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-white/[0.07] bg-black/[0.12] p-4 sm:p-5">
+            <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
               <div className="mb-3 flex items-center justify-between gap-3">
                 <label className={`${labelClass} mb-0`} htmlFor="loss-penalty">Loss deduction</label>
-                <span className="rounded-lg border border-violet-300/15 bg-violet-300/[0.06] px-2.5 py-1 font-mono text-xs text-violet-100">{lossPenalty} pts</span>
+                <span className="rounded-md bg-slate-100 px-2.5 py-1 font-mono text-xs font-medium text-slate-700">{lossPenalty} pts</span>
               </div>
               <div className="flex items-center gap-3">
-                <input id="loss-penalty" type="range" min="0" max="100" step="5" className="w-full" value={lossPenalty} onChange={(event) => setLossPenalty(event.target.value)} />
+                <input id="loss-penalty" type="range" min="0" max="100" step="5" className="w-full accent-blue-700" value={lossPenalty} onChange={(event) => setLossPenalty(event.target.value)} />
               </div>
               <p className="mt-2 text-[11px] text-slate-500">Applied to non-winners in each mode.</p>
             </div>
 
-            {!isSignedIn && isLoaded && <p className="text-xs text-slate-500">Sign in to create a room and host your class.</p>}
-            <button disabled={busy !== "" || !isLoaded} className="flex w-full items-center justify-center gap-2 rounded-xl bg-violet-500 px-5 py-3.5 text-sm font-semibold text-white shadow-lg shadow-violet-950/30 transition hover:bg-violet-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 disabled:cursor-wait disabled:opacity-60">
+            {!isSignedIn && isLoaded && <p className="text-xs text-slate-500">Sign in to host a room.</p>}
+            <button disabled={busy !== "" || !isLoaded} className="flex w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-wait disabled:opacity-60">
               {busy === "create" ? "Creating room…" : "Create room"} <ArrowRight size={16} />
             </button>
           </form>
         </article>
 
         <aside className="flex flex-col gap-5">
-          <article className="rounded-3xl border border-white/[0.09] bg-[#11131e]/90 p-5 shadow-2xl shadow-black/20 sm:p-7">
+          <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
             <div className="mb-6">
-              <div className="mb-3 grid size-10 place-items-center rounded-xl bg-cyan-300/10 text-cyan-200"><BookOpen size={19} /></div>
-              <h2 className="text-xl font-semibold text-white">Join a room</h2>
+              <h2 className="text-xl font-semibold tracking-tight text-slate-950">Join a room</h2>
+              <p className="mt-1 text-sm text-slate-500">Enter your room code.</p>
             </div>
             <form onSubmit={joinRoom} className="space-y-4">
               <div>
@@ -227,14 +225,17 @@ export default function HomePage() {
                   <option value="manual">Manual code mode</option>
                 </select>
               </div>
-              <button disabled={busy !== "" || !isLoaded} className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-5 py-3.5 text-sm font-semibold text-white transition hover:border-cyan-300/30 hover:bg-cyan-300/[0.07] disabled:opacity-60">
+              <button disabled={busy !== "" || !isLoaded} className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 disabled:opacity-60">
                 {busy === "join" ? "Joining room…" : "Enter room"} <ArrowRight size={16} />
               </button>
             </form>
           </article>
 
-          <div className="hidden items-center justify-center gap-2 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-5 py-4 text-[10px] font-medium uppercase tracking-[0.18em] text-slate-500 lg:flex">
-            <span className="text-violet-200">Prompt</span><span className="text-slate-700">/</span><span className="text-cyan-100">Manual</span><span className="text-slate-700">/</span><span>Mixed</span>
+          <div className="hidden rounded-2xl border border-slate-200 bg-white px-5 py-4 lg:block">
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Build formats</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {["Prompt", "Manual", "Mixed"].map((item) => <span key={item} className="rounded-md bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-600">{item}</span>)}
+            </div>
           </div>
         </aside>
       </section>

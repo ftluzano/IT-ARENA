@@ -83,7 +83,7 @@ const starterHtml = `<!doctype html>
 </head>
 <body class="min-h-screen bg-slate-950 text-white">
   <main class="mx-auto max-w-4xl px-6 py-20 text-center">
-    <p class="mb-3 text-sm font-semibold uppercase tracking-[0.3em] text-violet-300">Built in Prompt Arena</p>
+    <p class="mb-3 text-sm font-semibold uppercase tracking-[0.3em] text-violet-300">Built in DevArena</p>
     <h1 class="text-4xl font-bold">Your idea starts here.</h1>
     <p class="mx-auto mt-4 max-w-xl text-slate-400">Replace this starter with your own HTML, CSS, and JavaScript.</p>
     <button onclick="this.textContent='It works!'" class="mt-8 rounded-xl bg-violet-500 px-5 py-3 font-semibold">Try me</button>
@@ -471,7 +471,7 @@ export default function RoomPage() {
           <button onClick={() => router.push("/")} aria-label="Back home" className="grid size-9 place-items-center rounded-xl border border-white/10 text-slate-400 hover:bg-white/5 hover:text-white"><ArrowLeft size={17} /></button>
           <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-white sm:text-sm">
             <span className="grid size-8 place-items-center rounded-lg bg-violet-500"><Sparkles size={16} /></span>
-            <span>PROMPT <span className="text-violet-300">ARENA</span></span>
+            <span>DevArena</span>
           </div>
           <span className="hidden h-5 w-px bg-white/10 sm:block" />
           <span className="hidden max-w-56 truncate text-sm text-slate-400 sm:inline">{room.title}</span>

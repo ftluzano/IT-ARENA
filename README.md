@@ -1,4 +1,4 @@
-# Prompt Arena
+# DevArena
 
 A multiplayer classroom web-building game for BSIT classes. Hosts create a timed room with a project brief, then students build in AI prompt mode or a live HTML editor. Gemini judges submissions when the round ends.
 
