@@ -1,13 +1,13 @@
 import { jsonError } from "@/lib/identity";
 import { ensureSchema, getDb } from "@/lib/turso";
 
-async function getModeLeaderboard(mode: "prompt" | "manual") {
+async function getLeaderboard() {
   const result = await getDb().execute({
     sql: `WITH ranked_attempts AS (
             SELECT p.user_id, p.display_name, r.title AS room_title, r.visibility,
               s.build_mode, s.score, s.raw_score, s.deduction, s.updated_at,
               ROW_NUMBER() OVER (
-                PARTITION BY p.user_id, s.build_mode
+                PARTITION BY p.user_id
                 ORDER BY s.score DESC, s.updated_at DESC
               ) AS player_rank
             FROM submissions s
@@ -17,7 +17,6 @@ async function getModeLeaderboard(mode: "prompt" | "manual") {
               AND p.role = 'student'
               AND p.seat_number IS NOT NULL
               AND s.score IS NOT NULL
-              AND s.build_mode = ?
           )
           SELECT user_id, display_name,
             CASE WHEN visibility = 'private' THEN 'Private room' ELSE room_title END AS room_title,
@@ -26,7 +25,6 @@ async function getModeLeaderboard(mode: "prompt" | "manual") {
           WHERE player_rank = 1
           ORDER BY score DESC, updated_at DESC
           LIMIT 10`,
-    args: [mode],
   });
 
   return result.rows.map((row) => ({
@@ -34,7 +32,7 @@ async function getModeLeaderboard(mode: "prompt" | "manual") {
     display_name: String(row.display_name),
     room_title: String(row.room_title),
     visibility: row.visibility === "private" ? "private" : "public",
-    build_mode: mode,
+    build_mode: row.build_mode === "manual" ? "manual" : "prompt",
     score: Number(row.score),
     raw_score: Number(row.raw_score ?? row.score),
     deduction: Number(row.deduction ?? 0),
@@ -45,11 +43,8 @@ async function getModeLeaderboard(mode: "prompt" | "manual") {
 export async function GET() {
   try {
     await ensureSchema();
-    const [prompt, manual] = await Promise.all([
-      getModeLeaderboard("prompt"),
-      getModeLeaderboard("manual"),
-    ]);
-    return Response.json({ leaderboards: { prompt, manual } });
+    const leaderboard = await getLeaderboard();
+    return Response.json({ leaderboard });
   } catch (error) {
     console.error("Load global leaderboards failed:", error);
     return jsonError("Unable to load the leaderboards right now.", 500);

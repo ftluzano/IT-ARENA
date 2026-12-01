@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { SignInButton, UserButton, useUser } from "@clerk/nextjs";
-import { ArrowRight, Check, Code2, Globe2, LockKeyhole, Sparkles, Trophy, Users } from "lucide-react";
+import { ArrowRight, Check, Globe2, LockKeyhole, Trophy, Users } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeProvider";
 import devArenaLogo from "./images/dev1.png";
 
@@ -33,39 +33,29 @@ type GlobalLeaderboardEntry = {
   display_name: string;
   room_title: string;
   visibility: RoomVisibility;
+  build_mode: "prompt" | "manual";
   score: number;
   raw_score: number;
   deduction: number;
   updated_at: number;
 };
 
-type GlobalLeaderboards = {
-  prompt: GlobalLeaderboardEntry[];
-  manual: GlobalLeaderboardEntry[];
-};
-
 function GlobalLeaderboardCard({
-  mode,
   entries,
   loading,
   error,
 }: {
-  mode: "prompt" | "manual";
   entries: GlobalLeaderboardEntry[];
   loading: boolean;
   error: string;
 }) {
-  const isPrompt = mode === "prompt";
-  const Icon = isPrompt ? Sparkles : Code2;
-  const title = isPrompt ? "Prompt mode" : "Manual code";
-
   return (
     <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       <header className="flex items-center gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
-        <span className={`grid size-10 place-items-center rounded-xl ${isPrompt ? "bg-violet-50 text-violet-700" : "bg-cyan-50 text-cyan-700"}`}><Icon size={18} /></span>
+        <span className="grid size-10 place-items-center rounded-xl bg-amber-50 text-amber-700"><Trophy size={18} /></span>
         <div>
-          <h3 className="text-base font-semibold text-slate-950">{title} leaderboard</h3>
-          <p className="mt-0.5 text-xs text-slate-500">All-time personal bests across rooms</p>
+          <h3 className="text-base font-semibold text-slate-950">Leaderboard</h3>
+          <p className="mt-0.5 text-xs text-slate-500">Best final score per student across all rooms</p>
         </div>
       </header>
       {error ? (
@@ -77,7 +67,7 @@ function GlobalLeaderboardCard({
       ) : (
         <ol className="divide-y divide-slate-100">
           {entries.map((entry, index) => (
-            <li key={`${entry.user_id}-${mode}`} className="flex items-center gap-3 px-4 py-3.5 sm:px-6">
+            <li key={entry.user_id} className="flex items-center gap-3 px-4 py-3.5 sm:px-6">
               <span className={`grid size-8 shrink-0 place-items-center rounded-lg font-mono text-xs font-semibold ${index === 0 ? "bg-amber-50 text-amber-700" : "bg-slate-50 text-slate-500"}`}>
                 {index === 0 ? <Trophy size={14} /> : <span>{String(index + 1).padStart(2, "0")}</span>}
               </span>
@@ -86,7 +76,7 @@ function GlobalLeaderboardCard({
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-slate-900">{entry.display_name}</p>
-                <p className="truncate text-xs text-slate-500">{entry.room_title}</p>
+                <p className="truncate text-xs text-slate-500">{entry.room_title} · {entry.build_mode === "prompt" ? "Prompt mode" : "Manual code"}</p>
               </div>
               <div className="shrink-0 text-right">
                 <p className="font-mono text-base font-semibold text-slate-900">{entry.score}<span className="ml-1 text-[10px] font-medium text-slate-500">PTS</span></p>
@@ -121,9 +111,9 @@ export default function HomePage() {
   const [availableRooms, setAvailableRooms] = useState<AvailableRoom[]>([]);
   const [roomsLoading, setRoomsLoading] = useState(true);
   const [roomsError, setRoomsError] = useState("");
-  const [leaderboards, setLeaderboards] = useState<GlobalLeaderboards>({ prompt: [], manual: [] });
-  const [leaderboardsLoading, setLeaderboardsLoading] = useState(true);
-  const [leaderboardsError, setLeaderboardsError] = useState("");
+  const [leaderboard, setLeaderboard] = useState<GlobalLeaderboardEntry[]>([]);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(true);
+  const [leaderboardError, setLeaderboardError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -156,18 +146,18 @@ export default function HomePage() {
     const loadLeaderboards = async () => {
       try {
         const response = await fetch("/api/leaderboard", { cache: "no-store" });
-        const result = await response.json() as { leaderboards?: GlobalLeaderboards; error?: string };
-        if (!response.ok || !result.leaderboards) {
-          throw new Error(result.error || "Unable to load the leaderboards.");
+        const result = await response.json() as { leaderboard?: GlobalLeaderboardEntry[]; error?: string };
+        if (!response.ok || !result.leaderboard) {
+          throw new Error(result.error || "Unable to load the leaderboard.");
         }
         if (active) {
-          setLeaderboards(result.leaderboards);
-          setLeaderboardsError("");
+          setLeaderboard(result.leaderboard);
+          setLeaderboardError("");
         }
       } catch (reason) {
-        if (active) setLeaderboardsError(reason instanceof Error ? reason.message : "Unable to load the leaderboards.");
+        if (active) setLeaderboardError(reason instanceof Error ? reason.message : "Unable to load the leaderboard.");
       } finally {
-        if (active) setLeaderboardsLoading(false);
+        if (active) setLeaderboardLoading(false);
       }
     };
 
@@ -442,15 +432,7 @@ export default function HomePage() {
       </section>
 
       <section className="mx-auto mt-10 max-w-7xl">
-        <header className="mb-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-blue-700">Hall of fame</p>
-          <h2 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">All-time leaderboards</h2>
-          <p className="mt-1 text-sm text-slate-500">Each student appears once per mode, ranked by their best final score.</p>
-        </header>
-        <div className="grid gap-5 lg:grid-cols-2">
-          <GlobalLeaderboardCard mode="prompt" entries={leaderboards.prompt} loading={leaderboardsLoading} error={leaderboardsError} />
-          <GlobalLeaderboardCard mode="manual" entries={leaderboards.manual} loading={leaderboardsLoading} error={leaderboardsError} />
-        </div>
+        <GlobalLeaderboardCard entries={leaderboard} loading={leaderboardLoading} error={leaderboardError} />
       </section>
 
     </main>
