@@ -1,5 +1,5 @@
 import { getUserIdentity, jsonError } from "@/lib/identity";
-import { generateWithOpenRouter } from "@/lib/openrouter";
+import { getRandomizedModels, streamWithOpenRouter } from "@/lib/openrouter";
 import { asString, makeId } from "@/lib/room";
 import { ensureSchema, getDb } from "@/lib/turso";
 
@@ -46,14 +46,24 @@ export async function POST(request: Request, context: { params: Promise<{ code: 
     });
     if (!reservation.rowsAffected) return jsonError("You have used all your prompt tokens.", 429);
 
+    let promptReserved = true;
+    const releasePrompt = async () => {
+      if (!promptReserved) return;
+      await db.execute({
+        sql: "UPDATE room_players SET prompts_used = prompts_used - 1 WHERE room_id = ? AND user_id = ? AND prompts_used > 0",
+        args: [room.id, identity.userId],
+      });
+      promptReserved = false;
+    };
+
     try {
       const previousResult = await db.execute({
         sql: "SELECT code_html FROM submissions WHERE room_id = ? AND user_id = ?",
         args: [room.id, identity.userId],
       });
       const previousCode = asString(previousResult.rows[0]?.code_html);
-      const codeHtml = await generateWithOpenRouter([{
-        role: "user",
+      const messages = [{
+        role: "user" as const,
         content: `Create or refine a single-file web app for this BSIT classroom project.
 
 PROJECT BRIEF:
@@ -64,27 +74,72 @@ ${prompt}
 
 ${previousCode ? `EXISTING APP TO ITERATE ON:\n${previousCode.slice(0, 18000)}\n\nPreserve working features while implementing the request.` : ""}
 
-Return ONLY a complete, self-contained HTML document. Include all CSS and vanilla JavaScript inline. Use Tailwind CSS from https://cdn.tailwindcss.com. Do not use external libraries other than that CDN, do not use markdown fences, and make the result responsive and functional.`,
-      }]);
-      if (!codeHtml || !/^<!doctype html|^<html/i.test(codeHtml)) {
-        throw new Error("OpenRouter did not return a complete HTML document.");
-      }
-      if (Date.now() >= room.ends_at!) throw new Error("The round ended before the build could be saved.");
+Return ONLY a complete, self-contained HTML document. Include all CSS and vanilla JavaScript inline. Use Tailwind CSS from https://cdn.tailwindcss.com. Do not use external libraries other than that CDN, do not use markdown fences, and make the result responsive and functional. Keep the implementation concise and avoid unnecessary sections.`,
+      }];
+      const models = getRandomizedModels();
+      const completion = await streamWithOpenRouter(messages, request.signal, {
+        model: models[0],
+        models: models.slice(1),
+      });
+      const encoder = new TextEncoder();
+      let clientCancelled = false;
+      const eventStream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          let codeHtml = "";
+          let buildSaved = false;
+          const send = (event: Record<string, string | number>) => {
+            if (!clientCancelled) controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+          };
 
-      await db.execute({
-        sql: `INSERT INTO submissions (id, room_id, user_id, build_mode, last_prompt, code_html, score, feedback_json, updated_at)
-              VALUES (?, ?, ?, 'prompt', ?, ?, NULL, NULL, ?)
-              ON CONFLICT(room_id, user_id) DO UPDATE SET
-                build_mode = 'prompt', last_prompt = excluded.last_prompt, code_html = excluded.code_html,
-                score = NULL, feedback_json = NULL, updated_at = excluded.updated_at`,
-        args: [makeId(), room.id, identity.userId, prompt, codeHtml, Date.now()],
+          try {
+            for await (const text of completion) {
+              codeHtml += text;
+              send({ type: "chunk", text });
+            }
+            if (!/^<!doctype html|^<html/i.test(codeHtml.trim())) {
+              throw new Error("OpenRouter did not return a complete HTML document.");
+            }
+            if (Date.now() >= room.ends_at!) throw new Error("The round ended before the build could be saved.");
+
+            await db.execute({
+              sql: `INSERT INTO submissions (id, room_id, user_id, build_mode, last_prompt, code_html, score, feedback_json, updated_at)
+                    VALUES (?, ?, ?, 'prompt', ?, ?, NULL, NULL, ?)
+                    ON CONFLICT(room_id, user_id) DO UPDATE SET
+                      build_mode = 'prompt', last_prompt = excluded.last_prompt, code_html = excluded.code_html,
+                      score = NULL, feedback_json = NULL, updated_at = excluded.updated_at`,
+              args: [makeId(), room.id, identity.userId, prompt, codeHtml, Date.now()],
+            });
+            buildSaved = true;
+            promptReserved = false;
+            send({ type: "done", remaining: Math.max(0, room.prompt_limit - Number(player.prompts_used) - 1) });
+          } catch (error) {
+            console.error("Streaming build generation failed:", error);
+            if (!buildSaved) {
+              try {
+                await releasePrompt();
+              } catch (releaseError) {
+                console.error("Failed to release reserved prompt token:", releaseError);
+              }
+            }
+            send({ type: "error", error: error instanceof Error ? error.message : "Unable to generate your build." });
+          } finally {
+            if (!clientCancelled) controller.close();
+          }
+        },
+        cancel() {
+          clientCancelled = true;
+        },
       });
-      return Response.json({ codeHtml, remaining: Math.max(0, room.prompt_limit - Number(player.prompts_used) - 1) });
+      return new Response(eventStream, {
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          Connection: "keep-alive",
+          "X-Accel-Buffering": "no",
+        },
+      });
     } catch (error) {
-      await db.execute({
-        sql: "UPDATE room_players SET prompts_used = prompts_used - 1 WHERE room_id = ? AND user_id = ? AND prompts_used > 0",
-        args: [room.id, identity.userId],
-      });
+      await releasePrompt();
       throw error;
     }
   } catch (error) {

@@ -1,9 +1,36 @@
 import { getUserIdentity, jsonError } from "@/lib/identity";
-import { asString, makeId, makeRoomCode, type GameMode } from "@/lib/room";
+import { asString, makeId, makeRoomCode, type BuildMode } from "@/lib/room";
 import { ensureSchema, getDb } from "@/lib/turso";
 
-const allowedModes: GameMode[] = ["prompt", "manual", "mixed"];
+const allowedModes: BuildMode[] = ["prompt", "manual"];
 const allowedDurations = [180, 300, 600, 900];
+
+export async function GET() {
+  try {
+    await ensureSchema();
+    const result = await getDb().execute(`
+      SELECT r.id, r.code, r.title, r.mode, r.visibility, r.max_players, r.duration_sec, r.created_at,
+        (SELECT display_name FROM room_players WHERE room_id = r.id AND role = 'host' LIMIT 1) AS host_name,
+        (SELECT COUNT(*) FROM room_players WHERE room_id = r.id AND role = 'student' AND seat_number IS NOT NULL) AS seated_count
+      FROM rooms r
+      WHERE r.status = 'lobby'
+        AND (SELECT COUNT(*) FROM room_players WHERE room_id = r.id AND role = 'student' AND seat_number IS NOT NULL) < r.max_players - 1
+      ORDER BY r.created_at DESC
+      LIMIT 30
+    `);
+    const rooms = result.rows.map((row) => ({
+      ...row,
+      code: String(row.visibility) === "public" ? String(row.code) : null,
+    }));
+    return Response.json({ rooms });
+  } catch (error) {
+    console.error("List available rooms failed:", error);
+    return jsonError("Unable to load available rooms right now.", 500);
+  }
+}
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   const identity = await getUserIdentity();
@@ -14,7 +41,8 @@ export async function POST(request: Request) {
     const title = asString(body.title).trim();
     const brief = asString(body.brief).trim();
     const designTheme = asString(body.designTheme).trim();
-    const mode = body.mode as GameMode;
+    const mode = body.mode as BuildMode;
+    const visibility = asString(body.visibility || "private");
     const maxPlayers = Number(body.maxPlayers);
     const durationSec = Number(body.durationSec);
     const promptLimit = Number(body.promptLimit);
@@ -23,6 +51,7 @@ export async function POST(request: Request) {
     if (!title || title.length > 80) return jsonError("Room title is required (80 characters max).");
     if (!brief || brief.length > 2000) return jsonError("Project brief is required (2,000 characters max).");
     if (!allowedModes.includes(mode)) return jsonError("Choose a valid game mode.");
+    if (visibility !== "public" && visibility !== "private") return jsonError("Choose public or private room access.");
     if (!Number.isInteger(maxPlayers) || maxPlayers < 2 || maxPlayers > 50) return jsonError("Max players must be between 2 and 50.");
     if (!allowedDurations.includes(durationSec)) return jsonError("Choose a valid round duration.");
     if (!Number.isInteger(promptLimit) || promptLimit < 1 || promptLimit > 10) return jsonError("Prompt limit must be between 1 and 10.");
@@ -39,9 +68,9 @@ export async function POST(request: Request) {
       try {
         await db.batch([
           {
-            sql: `INSERT INTO rooms (id, code, host_user_id, title, brief, design_theme, mode, max_players, duration_sec, prompt_limit, loss_penalty, status, created_at)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'lobby', ?)`,
-            args: [id, code, identity.userId, title, brief, designTheme, mode, maxPlayers, durationSec, promptLimit, lossPenalty, now],
+            sql: `INSERT INTO rooms (id, code, host_user_id, title, brief, design_theme, visibility, mode, max_players, duration_sec, prompt_limit, loss_penalty, status, created_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'lobby', ?)`,
+            args: [id, code, identity.userId, title, brief, designTheme, visibility, mode, maxPlayers, durationSec, promptLimit, lossPenalty, now],
           },
           {
             sql: `INSERT INTO room_players (id, room_id, user_id, display_name, avatar_url, role, chosen_mode, prompts_used, joined_at)
@@ -62,5 +91,3 @@ export async function POST(request: Request) {
     return jsonError("Unable to create the room right now.", 500);
   }
 }
-
-export const runtime = "nodejs";

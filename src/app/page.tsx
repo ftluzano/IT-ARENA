@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { SignInButton, UserButton, useUser } from "@clerk/nextjs";
-import { ArrowRight, Check, Users } from "lucide-react";
+import { ArrowRight, Check, Globe2, LockKeyhole, Users } from "lucide-react";
+import { ThemeToggle } from "@/components/ThemeProvider";
 import devArenaLogo from "./images/dev1.png";
 
 const themePresets = ["Neo-brutalist", "Glassmorphism", "Retro terminal", "Minimal editorial"];
@@ -13,21 +14,64 @@ const themePresets = ["Neo-brutalist", "Glassmorphism", "Retro terminal", "Minim
 const inputClass = "w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10";
 const labelClass = "mb-2 block text-sm font-medium text-slate-700";
 
+type RoomVisibility = "public" | "private";
+type AvailableRoom = {
+  id: string;
+  code: string | null;
+  title: string;
+  mode: "prompt" | "manual" | "mixed";
+  visibility: RoomVisibility;
+  max_players: number;
+  duration_sec: number;
+  created_at: number;
+  host_name: string | null;
+  seated_count: number;
+};
+
 export default function HomePage() {
   const { isLoaded, isSignedIn, user } = useUser();
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [brief, setBrief] = useState("");
   const [theme, setTheme] = useState(themePresets[0]);
-  const [mode, setMode] = useState<"prompt" | "manual" | "mixed">("prompt");
+  const [mode, setMode] = useState<"prompt" | "manual">("prompt");
+  const [visibility, setVisibility] = useState<RoomVisibility>("private");
   const [maxPlayers, setMaxPlayers] = useState("12");
   const [durationSec, setDurationSec] = useState("300");
   const [promptLimit, setPromptLimit] = useState("5");
   const [lossPenalty, setLossPenalty] = useState("30");
   const [roomCode, setRoomCode] = useState("");
-  const [joinMode, setJoinMode] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [availableRooms, setAvailableRooms] = useState<AvailableRoom[]>([]);
+  const [roomsLoading, setRoomsLoading] = useState(true);
+  const [roomsError, setRoomsError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    const loadRooms = async () => {
+      try {
+        const response = await fetch("/api/rooms", { cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Unable to load available rooms.");
+        if (active) {
+          setAvailableRooms(data.rooms as AvailableRoom[]);
+          setRoomsError("");
+        }
+      } catch (reason) {
+        if (active) setRoomsError(reason instanceof Error ? reason.message : "Unable to load available rooms.");
+      } finally {
+        if (active) setRoomsLoading(false);
+      }
+    };
+
+    void loadRooms();
+    const interval = window.setInterval(() => { void loadRooms(); }, 10_000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, []);
 
   async function createRoom(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -41,7 +85,7 @@ export default function HomePage() {
       const response = await fetch("/api/rooms", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, brief, designTheme: theme, mode, maxPlayers, durationSec, promptLimit, lossPenalty }),
+        body: JSON.stringify({ title, brief, designTheme: theme, mode, visibility, maxPlayers, durationSec, promptLimit, lossPenalty }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not create the room.");
@@ -53,14 +97,13 @@ export default function HomePage() {
     }
   }
 
-  async function joinRoom(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function joinRoomByCode(rawCode: string) {
     setError("");
     if (!isSignedIn) {
       setError("Sign in first to join a room.");
       return;
     }
-    const code = roomCode.trim().toUpperCase();
+    const code = rawCode.trim().toUpperCase();
     if (code.length !== 6) {
       setError("Enter the six-character room code.");
       return;
@@ -70,7 +113,7 @@ export default function HomePage() {
       const response = await fetch(`/api/rooms/${code}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "join", ...(joinMode ? { mode: joinMode } : {}) }),
+        body: JSON.stringify({ action: "join" }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not join this room.");
@@ -82,6 +125,11 @@ export default function HomePage() {
     }
   }
 
+  async function joinRoom(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await joinRoomByCode(roomCode);
+  }
+
   return (
     <main className="min-h-screen bg-[#f5f7fa] px-4 pb-14 pt-5 text-slate-900 sm:px-7 sm:pt-7">
       <header className="mx-auto flex max-w-7xl items-center justify-between border-b border-slate-200 pb-4">
@@ -90,6 +138,7 @@ export default function HomePage() {
           DevArena
         </Link>
         <div className="flex items-center gap-3">
+          <ThemeToggle />
           {isLoaded && isSignedIn ? (
             <>
               <span className="hidden text-sm text-slate-500 sm:inline">{user?.firstName || "Account"}</span>
@@ -132,11 +181,10 @@ export default function HomePage() {
 
             <fieldset>
               <legend className={labelClass}>Game mode</legend>
-              <div className="grid gap-2 sm:grid-cols-3">
+              <div className="grid gap-2 sm:grid-cols-2">
                 {([
                   ["prompt", "Prompt mode"],
                   ["manual", "Manual code"],
-                  ["mixed", "Mixed arena"],
                 ] as const).map(([value, name]) => (
                   <button type="button" aria-pressed={mode === value} key={value} onClick={() => setMode(value)} className={`flex min-h-11 items-center justify-between rounded-lg border px-3.5 text-left transition ${mode === value ? "border-blue-600 bg-blue-50 text-blue-800" : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"}`}>
                     <span className="text-sm font-medium">{name}</span>
@@ -146,14 +194,31 @@ export default function HomePage() {
               </div>
             </fieldset>
 
+            <fieldset>
+              <legend className={labelClass}>Room access</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {([
+                  ["public", "Public", Globe2],
+                  ["private", "Private", LockKeyhole],
+                ] as const).map(([value, name, Icon]) => (
+                  <button type="button" aria-pressed={visibility === value} key={value} onClick={() => setVisibility(value)} className={`flex min-h-11 items-center gap-2 rounded-lg border px-3.5 text-left transition ${visibility === value ? "border-blue-600 bg-blue-50 text-blue-800" : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"}`}>
+                    <Icon size={15} />
+                    <span className="text-sm font-medium">{name}</span>
+                    {visibility === value && <Check size={15} className="ml-auto text-blue-700" />}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-xs text-slate-500">Both room types appear in the list. Private rooms require the host’s room code to join.</p>
+            </fieldset>
+
             <div>
               <label className={labelClass} htmlFor="project-brief">Project brief</label>
               <textarea id="project-brief" className={`${inputClass} min-h-32 resize-y leading-6`} required maxLength={2000} placeholder="Describe the app students should build…" value={brief} onChange={(event) => setBrief(event.target.value)} />
             </div>
 
-            {mode !== "prompt" && (
+            {mode === "manual" && (
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <label className={labelClass} htmlFor="design-theme">Design theme {mode === "mixed" && <span className="font-normal text-slate-500">(for manual builders)</span>}</label>
+                <label className={labelClass} htmlFor="design-theme">Design theme</label>
                 <select id="design-theme" className={inputClass} value={theme} onChange={(event) => setTheme(event.target.value)}>
                   {themePresets.map((item) => <option key={item}>{item}</option>)}
                 </select>
@@ -207,20 +272,12 @@ export default function HomePage() {
           <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
             <div className="mb-6">
               <h2 className="text-xl font-semibold tracking-tight text-slate-950">Join a room</h2>
-              <p className="mt-1 text-sm text-slate-500">Enter your room code.</p>
+              <p className="mt-1 text-sm text-slate-500">Enter a private room code, or join a public room below.</p>
             </div>
             <form onSubmit={joinRoom} className="space-y-4">
               <div>
                 <label className={labelClass} htmlFor="room-code">Six-character room code</label>
                 <input id="room-code" className={`${inputClass} text-center font-mono text-lg font-bold tracking-[0.3em] uppercase`} maxLength={6} minLength={6} required placeholder="A7K2PX" value={roomCode} onChange={(event) => setRoomCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} />
-              </div>
-              <div>
-                <label className={labelClass} htmlFor="join-mode">Build mode</label>
-                <select id="join-mode" className={inputClass} value={joinMode} onChange={(event) => setJoinMode(event.target.value)}>
-                  <option value="">Auto-select</option>
-                  <option value="prompt">Prompt mode</option>
-                  <option value="manual">Manual code mode</option>
-                </select>
               </div>
               <button disabled={busy !== "" || !isLoaded} className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 disabled:opacity-60">
                 {busy === "join" ? "Joining room…" : "Enter room"} <ArrowRight size={16} />
@@ -228,12 +285,52 @@ export default function HomePage() {
             </form>
           </article>
 
-          <div className="hidden rounded-2xl border border-slate-200 bg-white px-5 py-4 lg:block">
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Build formats</p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {["Prompt", "Manual", "Mixed"].map((item) => <span key={item} className="rounded-md bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-600">{item}</span>)}
+          <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-slate-950">Available rooms</h2>
+                <p className="mt-1 text-xs text-slate-500">Open lobbies with seats remaining.</p>
+              </div>
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">{availableRooms.length}</span>
             </div>
-          </div>
+            {roomsError && <p role="status" className="mb-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{roomsError}</p>}
+            {roomsLoading && availableRooms.length === 0 ? (
+              <p className="py-5 text-center text-sm text-slate-500">Finding rooms…</p>
+            ) : availableRooms.length === 0 ? (
+              <p className="py-5 text-center text-sm text-slate-500">No rooms are available right now.</p>
+            ) : (
+              <div className="max-h-[420px] space-y-2.5 overflow-y-auto pr-1">
+                {availableRooms.map((room) => {
+                  const publicRoomCode = room.code;
+                  return (
+                    <div key={room.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-slate-900">{room.title}</p>
+                        <p className="mt-1 truncate text-xs text-slate-500">Hosted by {room.host_name || "Instructor"}</p>
+                      </div>
+                      <span className={`shrink-0 rounded-full border px-2 py-1 text-[10px] font-semibold ${room.visibility === "public" ? "border-emerald-300/25 bg-emerald-300/10 text-emerald-100" : "border-amber-300/25 bg-amber-300/10 text-amber-100"}`}>
+                        {room.visibility === "public" ? "Public" : "Private"}
+                      </span>
+                    </div>
+                    <div className="mt-3 flex items-center justify-between gap-2">
+                      <p className="text-[11px] text-slate-500">
+                        {room.mode === "manual" ? "Manual" : room.mode === "mixed" ? "Mixed (existing)" : "Prompt"} · {room.seated_count}/{room.max_players - 1} seats · {Math.round(room.duration_sec / 60)} min
+                      </p>
+                      {publicRoomCode ? (
+                        <button type="button" disabled={busy !== "" || !isLoaded || !isSignedIn} onClick={() => void joinRoomByCode(publicRoomCode)} className="shrink-0 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50">
+                          {busy === "join" ? "Joining…" : "Join room"}
+                        </button>
+                      ) : (
+                        <span className="shrink-0 text-[10px] font-medium text-slate-500">Room code required</span>
+                      )}
+                    </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </article>
         </aside>
       </section>
 

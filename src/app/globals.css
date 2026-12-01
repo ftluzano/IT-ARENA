@@ -6,6 +6,18 @@
   --foreground: #f4f4f8;
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: #f5f7fa;
+  --foreground: #0f172a;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #090b13;
+  --foreground: #f4f4f8;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -25,6 +37,18 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
+:root[data-theme="light"] body {
+  background:
+    radial-gradient(ellipse at 50% -18%, rgba(119, 88, 255, 0.08), transparent 49%),
+    var(--background);
+}
+
+:root[data-theme="dark"] body {
+  background:
+    radial-gradient(ellipse at 50% -18%, rgba(119, 88, 255, 0.19), transparent 49%),
+    var(--background);
+}
+
 button,
 input,
 textarea,
@@ -39,4 +63,161 @@ select {
 
 input[type="range"] {
   accent-color: #9a7cff;
+}
+
+[data-theme="dark"] [class*="bg-[#f5f7fa]"] {
+  background-color: #0b0d16 !important;
+}
+
+[data-theme="dark"] [class~="bg-white"] {
+  background-color: #11131e !important;
+}
+
+[data-theme="dark"] [class~="bg-slate-50"] {
+  background-color: #171a28 !important;
+}
+
+[data-theme="dark"] [class~="bg-slate-100"],
+[data-theme="dark"] [class~="bg-slate-200"] {
+  background-color: #25283a !important;
+}
+
+[data-theme="dark"] [class~="border-slate-200"],
+[data-theme="dark"] [class~="border-slate-300"],
+[data-theme="dark"] [class~="border-slate-400"] {
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+[data-theme="dark"] [class~="text-slate-950"],
+[data-theme="dark"] [class~="text-slate-900"],
+[data-theme="dark"] [class~="text-slate-800"],
+[data-theme="dark"] [class~="text-slate-700"] {
+  color: #f1f5f9 !important;
+}
+
+[data-theme="dark"] [class~="text-slate-600"],
+[data-theme="dark"] [class~="text-slate-500"] {
+  color: #a1aabe !important;
+}
+
+[data-theme="dark"] [class~="text-slate-400"] {
+  color: #8892a6 !important;
+}
+
+[data-theme="dark"] [class~="text-blue-800"],
+[data-theme="dark"] [class~="text-blue-700"] {
+  color: #bfdbfe !important;
+}
+
+[data-theme="dark"] [class~="bg-blue-50"] {
+  background-color: rgba(59, 130, 246, 0.16) !important;
+}
+
+[data-theme="dark"] [class~="bg-rose-50"] {
+  background-color: rgba(244, 63, 94, 0.12) !important;
+}
+
+[data-theme="dark"] [class~="border-rose-200"] {
+  border-color: rgba(251, 113, 133, 0.25) !important;
+}
+
+[data-theme="dark"] [class~="text-rose-700"] {
+  color: #fda4af !important;
+}
+
+[data-theme="dark"] [class~="placeholder:text-slate-400"]::placeholder,
+[data-theme="dark"] [class~="placeholder:text-slate-600"]::placeholder {
+  color: #8490a4 !important;
+}
+
+[data-theme="light"] [class*="bg-[#11131e]"],
+[data-theme="light"] [class*="bg-[#10121c]"],
+[data-theme="light"] [class*="bg-[#101a1b]"],
+[data-theme="light"] [class*="bg-[#0d0f18]"],
+[data-theme="light"] [class*="bg-[#151725]"],
+[data-theme="light"] [class*="bg-[#202235]"],
+[data-theme="light"] [class*="bg-[#171427]"] {
+  background-color: #ffffff !important;
+}
+
+[data-theme="light"] [class*="bg-[#0b0d16]"] {
+  background-color: #f8fafc !important;
+}
+
+[data-theme="light"] [class~="bg-slate-950"],
+[data-theme="light"] [class~="bg-slate-900"],
+[data-theme="light"] [class~="bg-slate-800"],
+[data-theme="light"] [class~="bg-slate-700"] {
+  background-color: #e2e8f0 !important;
+}
+
+[data-theme="light"] [class*="bg-gradient"] {
+  background-image: none !important;
+  background-color: #f8fafc !important;
+}
+
+[data-theme="light"] [class*="bg-black/10"],
+[data-theme="light"] [class*="bg-black/20"] {
+  background-color: rgba(15, 23, 42, 0.035) !important;
+}
+
+[data-theme="light"] [class*="bg-white/"] {
+  background-color: rgba(15, 23, 42, 0.035) !important;
+}
+
+[data-theme="light"] [class*="border-white/"] {
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+[data-theme="light"] [class~="text-white"],
+[data-theme="light"] [class~="text-slate-100"],
+[data-theme="light"] [class~="text-slate-200"],
+[data-theme="light"] [class~="text-slate-300"] {
+  color: #1e293b !important;
+}
+
+[data-theme="light"] [class~="text-slate-400"] {
+  color: #475569 !important;
+}
+
+[data-theme="light"] [class~="text-slate-500"],
+[data-theme="light"] [class~="text-slate-600"] {
+  color: #64748b !important;
+}
+
+[data-theme="light"] [class~="text-violet-50"],
+[data-theme="light"] [class~="text-violet-100"],
+[data-theme="light"] [class~="text-violet-200"] {
+  color: #6d28d9 !important;
+}
+
+[data-theme="light"] [class~="text-emerald-100"],
+[data-theme="light"] [class~="text-emerald-100/80"],
+[data-theme="light"] [class~="text-emerald-200"] {
+  color: #047857 !important;
+}
+
+[data-theme="light"] [class~="text-amber-100"],
+[data-theme="light"] [class~="text-amber-200"] {
+  color: #92400e !important;
+}
+
+[data-theme="light"] [class~="text-rose-200"] {
+  color: #be123c !important;
+}
+
+[data-theme="light"] [class~="text-cyan-200"] {
+  color: #0e7490 !important;
+}
+
+[data-theme="light"] [class~="placeholder:text-slate-400"]::placeholder,
+[data-theme="light"] [class~="placeholder:text-slate-600"]::placeholder {
+  color: #64748b !important;
+}
+
+[data-theme="light"] button[class~="bg-violet-500"],
+[data-theme="light"] button[class~="bg-blue-700"],
+[data-theme="light"] button[class~="bg-emerald-500"],
+[data-theme="light"] button[class~="bg-rose-500"] {
+  color: #ffffff !important;
 }

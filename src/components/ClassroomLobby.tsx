@@ -222,12 +222,25 @@ export default function ClassroomLobby({
               <p className="mt-1 text-xs text-slate-200">{room.mode === "mixed" ? "Mixed mode" : room.mode === "prompt" ? "Prompt mode" : "Manual code"} · {Math.round(room.duration_sec / 60)} min</p>
               <p className="mt-1 text-[11px] text-slate-500">{room.design_theme ? `Theme: ${room.design_theme}` : `${room.prompt_limit} prompts per player`}</p>
             </div>
-            <div className="flex min-w-[145px] items-center gap-2 rounded-xl border border-emerald-300/15 bg-emerald-300/[0.04] px-3 py-2.5">
-              <Users size={17} className="text-emerald-200" />
-              <div>
-                <p className="font-mono text-sm font-semibold text-white">{seatedPlayers.length} / {studentSeatCount}</p>
-                <p className="text-[10px] text-slate-500">student seats filled</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex min-w-[145px] items-center gap-2 rounded-xl border border-emerald-300/15 bg-emerald-300/[0.04] px-3 py-2.5">
+                <Users size={17} className="text-emerald-200" />
+                <div>
+                  <p className="font-mono text-sm font-semibold text-white">{seatedPlayers.length} / {studentSeatCount}</p>
+                  <p className="text-[10px] text-slate-500">student seats filled</p>
+                </div>
               </div>
+              {currentPlayer.role === "host" && (
+                <button
+                  type="button"
+                  disabled={starting || seatedPlayers.length === 0}
+                  onClick={onStart}
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-violet-500 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-violet-950/30 transition hover:bg-violet-400 disabled:cursor-not-allowed disabled:opacity-45 sm:text-sm"
+                >
+                  {starting ? <LoaderCircle className="animate-spin" size={15} /> : <Play size={15} fill="currentColor" />}
+                  {starting ? "Starting…" : seatedPlayers.length === 0 ? "Waiting for student" : `Start game · ${seatedPlayers.length} ready`}
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -237,7 +250,7 @@ export default function ClassroomLobby({
         <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-[radial-gradient(ellipse_at_top,rgba(139,92,246,0.12),transparent_70%)]" />
         <div className="relative text-center">
           <p className="inline-flex items-center gap-2 rounded-full border border-violet-300/15 bg-violet-300/[0.06] px-3 py-1.5 text-[10px] font-semibold tracking-[0.2em] text-violet-100">
-            <Crown size={13} className="text-amber-200" /> FRONT OF LAB / INSTRUCTOR DESK
+            <Crown size={13} className="text-amber-200" />             INSTRUCTOR DESK
           </p>
           <div className="mx-auto mt-5 max-w-lg">
             <div className="mx-auto flex h-12 w-28 items-center justify-center rounded-t-xl border border-cyan-200/20 bg-slate-950 p-1.5 shadow-[0_0_28px_rgba(34,211,238,0.08)]">
@@ -310,17 +323,9 @@ export default function ClassroomLobby({
           <p className="text-sm font-semibold text-white">{seatedPlayers.length} student{seatedPlayers.length === 1 ? "" : "s"} seated and ready</p>
           <p className="mt-1 text-xs text-slate-500">{isUnseatedStudent ? "Choose an open workstation to be included when the host starts." : "Only seated students will be included in this round."}</p>
         </div>
-        {currentPlayer.role === "host" ? (
-          <button
-            type="button"
-            disabled={starting || seatedPlayers.length === 0}
-            onClick={onStart}
-            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-violet-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-950/30 transition hover:bg-violet-400 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            {starting ? <LoaderCircle className="animate-spin" size={16} /> : <Play size={16} fill="currentColor" />}
-            {starting ? "Starting…" : seatedPlayers.length === 0 ? "Waiting for a student to sit" : `Start game · ${seatedPlayers.length} ready`}
-          </button>
-        ) : <p className="rounded-xl border border-white/[0.06] px-4 py-3 text-center text-xs text-slate-400">The host will start the game when the lab is ready.</p>}
+        {currentPlayer.role === "host"
+          ? <p className="rounded-xl border border-white/[0.06] px-4 py-3 text-center text-xs text-slate-400">Only seated students will be included in this round.</p>
+          : <p className="rounded-xl border border-white/[0.06] px-4 py-3 text-center text-xs text-slate-400">The host will start the game when the lab is ready.</p>}
         {actionError && <p role="alert" className="text-xs text-rose-200 sm:basis-full">{actionError}</p>}
       </footer>
     </section>

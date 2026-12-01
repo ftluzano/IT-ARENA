@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
+import { ThemeProvider } from "@/components/ThemeProvider";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -12,7 +13,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body><ClerkProvider>{children}</ClerkProvider></body>
+      <body><ClerkProvider><ThemeProvider>{children}</ThemeProvider></ClerkProvider></body>
     </html>
   );
 }

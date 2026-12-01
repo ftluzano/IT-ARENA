@@ -24,7 +24,7 @@ async function findRoom(code: string): Promise<RoomRow | undefined> {
   return result.rows[0] as unknown as RoomRow | undefined;
 }
 
-export async function GET(_request: Request, context: { params: Promise<{ code: string }> }) {
+export async function GET(request: Request, context: { params: Promise<{ code: string }> }) {
   const identity = await getUserIdentity();
   if (!identity) return jsonError("Sign in to view this room.", 401);
 
@@ -48,6 +48,10 @@ export async function GET(_request: Request, context: { params: Promise<{ code: 
         args: [room.id, Date.now()],
       });
       room = (await findRoom(code))!;
+    }
+
+    if (new URL(request.url).searchParams.get("presence") === "1") {
+      return Response.json({ room });
     }
 
     const [playersResult, submissionsResult] = await Promise.all([
@@ -96,6 +100,16 @@ export async function PATCH(request: Request, context: { params: Promise<{ code:
     if (!room) return jsonError("Room not found.", 404);
 
     const db = getDb();
+    if (action === "leave") {
+      if (room.host_user_id !== identity.userId) return jsonError("Only the host can close this room.", 403);
+      const deleted = await db.execute({
+        sql: "DELETE FROM rooms WHERE id = ? AND host_user_id = ?",
+        args: [room.id, identity.userId],
+      });
+      if (!deleted.rowsAffected) return jsonError("The room has already been closed.", 404);
+      return Response.json({ closed: true });
+    }
+
     if (action === "join") {
       if (room.status !== "lobby") return jsonError("This room is no longer accepting players.", 409);
 

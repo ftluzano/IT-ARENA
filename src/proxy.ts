@@ -7,7 +7,8 @@ const isPublicRoute = createRouteMatcher([
 ]);
 
 export default clerkMiddleware(async (auth, request) => {
-  if (!isPublicRoute(request)) await auth.protect();
+  const isPublicRoomList = request.method === "GET" && request.nextUrl.pathname === "/api/rooms";
+  if (!isPublicRoute(request) && !isPublicRoomList) await auth.protect();
 });
 
 export const config = {

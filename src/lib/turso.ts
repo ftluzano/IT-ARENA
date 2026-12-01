@@ -27,6 +27,7 @@ export function ensureSchema(): Promise<void> {
           title TEXT NOT NULL,
           brief TEXT NOT NULL,
           design_theme TEXT NOT NULL,
+          visibility TEXT NOT NULL DEFAULT 'private' CHECK(visibility IN ('public', 'private')),
           mode TEXT NOT NULL CHECK(mode IN ('prompt', 'manual', 'mixed')),
           max_players INTEGER NOT NULL CHECK(max_players BETWEEN 2 AND 50),
           duration_sec INTEGER NOT NULL CHECK(duration_sec IN (180, 300, 600, 900)),
@@ -89,6 +90,9 @@ export function ensureSchema(): Promise<void> {
       const existingSubmissionColumns = new Set(submissionColumns.rows.map((row) => String(row.name)));
       if (!existingRoomColumns.has("loss_penalty")) {
         await db.execute("ALTER TABLE rooms ADD COLUMN loss_penalty INTEGER NOT NULL DEFAULT 30 CHECK(loss_penalty BETWEEN 0 AND 100)");
+      }
+      if (!existingRoomColumns.has("visibility")) {
+        await db.execute("ALTER TABLE rooms ADD COLUMN visibility TEXT NOT NULL DEFAULT 'private' CHECK(visibility IN ('public', 'private'))");
       }
       if (!existingPlayerColumns.has("avatar_url")) {
         await db.execute("ALTER TABLE room_players ADD COLUMN avatar_url TEXT");

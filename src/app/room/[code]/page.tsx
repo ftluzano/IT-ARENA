@@ -8,6 +8,7 @@ import { useParams, useRouter } from "next/navigation";
 import { UserButton, useUser } from "@clerk/nextjs";
 import devArenaLogo from "../../images/dev1.png";
 import ClassroomLobby from "@/components/ClassroomLobby";
+import { ThemeToggle, useTheme } from "@/components/ThemeProvider";
 import {
   ArrowLeft, Clock3, Code2, Crown, ExternalLink, Eye, LoaderCircle,
   Medal, MessageCircle, MessageSquareText, RefreshCw, Send, Sparkles, Trophy,
@@ -190,6 +191,7 @@ function LeaderboardSection({
 
 export default function RoomPage() {
   const { user } = useUser();
+  const { theme } = useTheme();
   const params = useParams<{ code: string }>();
   const code = String(params.code || "").toUpperCase();
   const router = useRouter();
@@ -206,6 +208,7 @@ export default function RoomPage() {
   const [starting, setStarting] = useState(false);
   const [busySeat, setBusySeat] = useState<number | null>(null);
   const [leavingSeat, setLeavingSeat] = useState(false);
+  const [leavingRoom, setLeavingRoom] = useState(false);
   const [saving, setSaving] = useState(false);
   const [mobileTab, setMobileTab] = useState<"build" | "preview">("build");
   const [copied, setCopied] = useState(false);
@@ -230,7 +233,14 @@ export default function RoomPage() {
   const refresh = useCallback(async () => {
     const response = await fetch(`/api/rooms/${code}`, { cache: "no-store" });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Unable to load this room.");
+    if (!response.ok) {
+      const message = result.error || "Unable to load this room.";
+      if (response.status === 404) {
+        setData(null);
+        setError(message);
+      }
+      throw new Error(message);
+    }
     const snapshot = result as RoomResponse;
     setData(snapshot);
     if (snapshot.currentPlayer) {
@@ -279,6 +289,35 @@ export default function RoomPage() {
     }, 2000);
     return () => window.clearInterval(interval);
   }, [roomStatus, refresh]);
+
+  useEffect(() => {
+    if (!roomStatus || roomStatus === "lobby" || roomStatus === "judging") return;
+    let active = true;
+    const checkRoomPresence = async () => {
+      try {
+        const response = await fetch(`/api/rooms/${code}?presence=1`, { cache: "no-store" });
+        const result = await response.json();
+        if (!response.ok) {
+          const message = result.error || "This room is no longer available.";
+          if (response.status === 404 && active) {
+            setData(null);
+            setError(message);
+            return;
+          }
+          throw new Error(message);
+        }
+        if (result.room?.status !== roomStatus) await refresh();
+      } catch (reason) {
+        if (active) setActionError(reason instanceof Error ? reason.message : "Unable to check room status.");
+      }
+    };
+    void checkRoomPresence();
+    const interval = window.setInterval(() => void checkRoomPresence(), 5000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [code, roomStatus, refresh]);
 
   useEffect(() => {
     if (!playerUserId) return;
@@ -336,6 +375,27 @@ export default function RoomPage() {
     } finally {
       setStarting(false);
     }
+  }
+
+  async function leaveRoom() {
+    if (isHost) {
+      setLeavingRoom(true);
+      try {
+        const response = await fetch(`/api/rooms/${code}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "leave" }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Could not close the room.");
+      } catch (reason) {
+        setActionError(reason instanceof Error ? reason.message : "Could not close the room.");
+        setLeavingRoom(false);
+        return;
+      }
+      setLeavingRoom(false);
+    }
+    router.push("/");
   }
 
   async function switchMode(mode: "prompt" | "manual") {
@@ -409,21 +469,72 @@ export default function RoomPage() {
     event.preventDefault();
     setGenerating(true);
     setActionError("");
+    setMobileTab("preview");
+    let generatedHtml = "";
+    let streamFinished = false;
+    let previewStarted = false;
+    let remainingTokens: number | null = null;
     try {
       const response = await fetch(`/api/rooms/${code}/generate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt }),
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Generation failed.");
-      setCodeHtml(result.codeHtml);
-      setPreviewHtml(result.codeHtml);
-      setRemaining(result.remaining);
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.error || "Generation failed.");
+      }
+      if (!response.body) throw new Error("The generated preview stream was unavailable.");
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      const separator = /\r?\n\r?\n/;
+      let buffer = "";
+      const handleFrame = (frame: string) => {
+        const data = frame.split(/\r?\n/).find((line) => line.startsWith("data:"))?.slice(5).trim();
+        if (!data) return;
+        const message = JSON.parse(data) as { type?: unknown; text?: unknown; remaining?: unknown; error?: unknown };
+        if (message.type === "chunk" && typeof message.text === "string") {
+          generatedHtml += message.text;
+          const bodyStart = generatedHtml.search(/<body\b[^>]*>/i);
+          if (!previewStarted && bodyStart >= 0 && generatedHtml.slice(bodyStart).replace(/<[^>]*>/g, "").trim().length >= 80) {
+            previewStarted = true;
+            setPreviewHtml(generatedHtml);
+          }
+        } else if (message.type === "done" && typeof message.remaining === "number") {
+          remainingTokens = message.remaining;
+          streamFinished = true;
+        } else if (message.type === "error" && typeof message.error === "string") {
+          throw new Error(message.error);
+        } else {
+          throw new Error("The generation stream returned an unexpected event.");
+        }
+      };
+
+      while (true) {
+        const { value, done } = await reader.read();
+        buffer += value ? decoder.decode(value, { stream: !done }) : decoder.decode();
+        let boundary = separator.exec(buffer);
+        while (boundary) {
+          const frame = buffer.slice(0, boundary.index);
+          buffer = buffer.slice(boundary.index + boundary[0].length);
+          handleFrame(frame);
+          boundary = separator.exec(buffer);
+        }
+        if (done) break;
+      }
+      if (buffer.trim()) handleFrame(buffer);
+      if (!streamFinished || !/^<!doctype html|^<html/i.test(generatedHtml.trim())) {
+        throw new Error("The generated preview did not finish as a complete HTML document.");
+      }
+      setCodeHtml(generatedHtml);
+      setPreviewHtml(generatedHtml);
+      setRemaining(remainingTokens);
       setPrompt("");
       setMobileTab("preview");
       void refresh().catch(() => undefined);
     } catch (reason) {
+      setPreviewHtml(codeHtml);
       setActionError(reason instanceof Error ? reason.message : "Generation failed.");
     } finally {
       setGenerating(false);
@@ -432,7 +543,7 @@ export default function RoomPage() {
 
   useEffect(() => {
     if (!data?.currentPlayer || data.currentPlayer.chosen_mode !== "manual" || data.room.status !== "active") return;
-    const timeout = window.setTimeout(() => setPreviewHtml(codeHtml), 1000);
+    const timeout = window.setTimeout(() => setPreviewHtml(codeHtml), 300);
     return () => window.clearTimeout(timeout);
   }, [codeHtml, data]);
 
@@ -505,7 +616,7 @@ export default function RoomPage() {
     <main className="min-h-screen px-3 pb-8 pt-3 sm:px-6 sm:pt-5">
       <header className="mx-auto flex max-w-[1500px] items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <button onClick={() => router.push("/")} aria-label="Back home" className="grid size-9 place-items-center rounded-xl border border-white/10 text-slate-400 hover:bg-white/5 hover:text-white"><ArrowLeft size={17} /></button>
+          <button onClick={() => void leaveRoom()} disabled={leavingRoom} aria-label={isHost ? "Close room for everyone" : "Back home"} title={isHost ? "Close room for everyone" : "Back home"} className="grid size-9 place-items-center rounded-xl border border-white/10 text-slate-400 hover:bg-white/5 hover:text-white disabled:opacity-50"><ArrowLeft size={17} /></button>
           <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-white sm:text-sm">
             <Image src={devArenaLogo} alt="" width={32} height={32} className="size-8 shrink-0 rounded-full object-cover ring-1 ring-white/15" />
             <span>DevArena</span>
@@ -516,6 +627,7 @@ export default function RoomPage() {
         <div className="flex items-center gap-2 sm:gap-4">
           {room.status === "active" && <span className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 font-mono text-sm font-semibold ${secondsLeft < 31 ? "border-rose-400/30 bg-rose-400/10 text-rose-200" : "border-white/10 bg-white/[0.04] text-white"}`}><Clock3 size={15} />{formatTime(secondsLeft)}</span>}
           {room.status !== "active" && <span className="rounded-full border border-white/10 px-3 py-1.5 text-[11px] uppercase tracking-wider text-slate-400">{room.status}</span>}
+          <ThemeToggle />
           <button onClick={() => setChatOpen(true)} aria-label="Open room chat" className="relative grid size-9 place-items-center rounded-xl border border-white/10 text-slate-300 transition hover:border-violet-300/30 hover:bg-violet-300/[0.06] hover:text-white">
             <MessageCircle size={17} />
           </button>
@@ -579,7 +691,7 @@ export default function RoomPage() {
                   <div className="flex min-h-[400px] flex-1 flex-col overflow-hidden">
                     <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-2 text-[11px] text-slate-500"><span>index.html</span><span>HTML · CSS · JS</span></div>
                     <div className="min-h-[400px] flex-1 overflow-auto text-sm">
-                      <CodeMirror value={codeHtml || starterHtml} height="100%" minHeight="400px" extensions={[html()]} theme="dark" onChange={(value) => setCodeHtml(value)} basicSetup={{ lineNumbers: true, foldGutter: true, autocompletion: true }} />
+                                  <CodeMirror value={codeHtml || starterHtml} height="100%" minHeight="400px" extensions={[html()]} theme={theme} onChange={(value) => setCodeHtml(value)} basicSetup={{ lineNumbers: true, foldGutter: true, autocompletion: true }} />
                     </div>
                   </div>
                 )}
@@ -592,7 +704,7 @@ export default function RoomPage() {
                   {chosenMode === "manual" && <span className="text-[11px] text-slate-500">Updates as you type</span>}
                 </div>
                 <div className="flex flex-1 bg-white">
-                  <iframe title="Your live web app preview" sandbox="allow-scripts" srcDoc={previewHtml || (chosenMode === "manual" ? starterHtml : "<!doctype html><html><body style='font-family:system-ui;display:grid;place-items:center;min-height:100vh;color:#64748b'><div style='text-align:center'><h2>Your preview will appear here</h2><p>Write a prompt to generate your app.</p></div></body></html>")} className="h-full min-h-[55vh] w-full border-0" />
+                  <iframe title="Your live web app preview" sandbox="allow-scripts" srcDoc={previewHtml || (chosenMode === "manual" ? starterHtml : generating ? "<!doctype html><html><body style='font-family:system-ui;display:grid;place-items:center;min-height:100vh;color:#64748b'><div style='text-align:center;padding:24px'><h2>Starting your preview…</h2><p>The page will appear here as it is generated.</p></div></body></html>" : "<!doctype html><html><body style='font-family:system-ui;display:grid;place-items:center;min-height:100vh;color:#64748b'><div style='text-align:center'><h2>Your preview will appear here</h2><p>Write a prompt to generate your app.</p></div></body></html>")} className="h-full min-h-[55vh] w-full border-0" />
                 </div>
               </article>
             </div>
