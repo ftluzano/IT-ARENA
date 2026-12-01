@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { SignInButton, UserButton, useUser } from "@clerk/nextjs";
-import { ArrowRight, Check, Globe2, LockKeyhole, Users } from "lucide-react";
+import { ArrowRight, Check, Code2, Globe2, LockKeyhole, Sparkles, Trophy, Users } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeProvider";
 import devArenaLogo from "./images/dev1.png";
 
@@ -28,6 +28,81 @@ type AvailableRoom = {
   seated_count: number;
 };
 
+type GlobalLeaderboardEntry = {
+  user_id: string;
+  display_name: string;
+  room_title: string;
+  visibility: RoomVisibility;
+  score: number;
+  raw_score: number;
+  deduction: number;
+  updated_at: number;
+};
+
+type GlobalLeaderboards = {
+  prompt: GlobalLeaderboardEntry[];
+  manual: GlobalLeaderboardEntry[];
+};
+
+function GlobalLeaderboardCard({
+  mode,
+  entries,
+  loading,
+  error,
+}: {
+  mode: "prompt" | "manual";
+  entries: GlobalLeaderboardEntry[];
+  loading: boolean;
+  error: string;
+}) {
+  const isPrompt = mode === "prompt";
+  const Icon = isPrompt ? Sparkles : Code2;
+  const title = isPrompt ? "Prompt mode" : "Manual code";
+
+  return (
+    <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <header className="flex items-center gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
+        <span className={`grid size-10 place-items-center rounded-xl ${isPrompt ? "bg-violet-50 text-violet-700" : "bg-cyan-50 text-cyan-700"}`}><Icon size={18} /></span>
+        <div>
+          <h3 className="text-base font-semibold text-slate-950">{title} leaderboard</h3>
+          <p className="mt-0.5 text-xs text-slate-500">All-time personal bests across rooms</p>
+        </div>
+      </header>
+      {error ? (
+        <p role="status" className="px-5 py-6 text-sm text-rose-700 sm:px-6">{error}</p>
+      ) : loading && entries.length === 0 ? (
+        <p className="px-5 py-6 text-sm text-slate-500 sm:px-6">Loading rankings…</p>
+      ) : entries.length === 0 ? (
+        <p className="px-5 py-6 text-sm text-slate-500 sm:px-6">No scored builds yet. Rankings appear after a room finishes.</p>
+      ) : (
+        <ol className="divide-y divide-slate-100">
+          {entries.map((entry, index) => (
+            <li key={`${entry.user_id}-${mode}`} className="flex items-center gap-3 px-4 py-3.5 sm:px-6">
+              <span className={`grid size-8 shrink-0 place-items-center rounded-lg font-mono text-xs font-semibold ${index === 0 ? "bg-amber-50 text-amber-700" : "bg-slate-50 text-slate-500"}`}>
+                {index === 0 ? <Trophy size={14} /> : <span>{String(index + 1).padStart(2, "0")}</span>}
+              </span>
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-xs font-semibold text-slate-700">
+                {entry.display_name.trim().charAt(0).toUpperCase() || "?"}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-slate-900">{entry.display_name}</p>
+                <p className="truncate text-xs text-slate-500">{entry.room_title}</p>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="font-mono text-base font-semibold text-slate-900">{entry.score}<span className="ml-1 text-[10px] font-medium text-slate-500">PTS</span></p>
+                {entry.deduction > 0 && <p className="text-[10px] text-rose-600">−{entry.deduction} deduction</p>}
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+      <footer className="border-t border-slate-100 px-5 py-3 text-[11px] text-slate-500 sm:px-6">
+        Private-room scores are included; private room names are hidden.
+      </footer>
+    </article>
+  );
+}
+
 export default function HomePage() {
   const { isLoaded, isSignedIn, user } = useUser();
   const router = useRouter();
@@ -46,6 +121,9 @@ export default function HomePage() {
   const [availableRooms, setAvailableRooms] = useState<AvailableRoom[]>([]);
   const [roomsLoading, setRoomsLoading] = useState(true);
   const [roomsError, setRoomsError] = useState("");
+  const [leaderboards, setLeaderboards] = useState<GlobalLeaderboards>({ prompt: [], manual: [] });
+  const [leaderboardsLoading, setLeaderboardsLoading] = useState(true);
+  const [leaderboardsError, setLeaderboardsError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -67,6 +145,34 @@ export default function HomePage() {
 
     void loadRooms();
     const interval = window.setInterval(() => { void loadRooms(); }, 10_000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const loadLeaderboards = async () => {
+      try {
+        const response = await fetch("/api/leaderboard", { cache: "no-store" });
+        const result = await response.json() as { leaderboards?: GlobalLeaderboards; error?: string };
+        if (!response.ok || !result.leaderboards) {
+          throw new Error(result.error || "Unable to load the leaderboards.");
+        }
+        if (active) {
+          setLeaderboards(result.leaderboards);
+          setLeaderboardsError("");
+        }
+      } catch (reason) {
+        if (active) setLeaderboardsError(reason instanceof Error ? reason.message : "Unable to load the leaderboards.");
+      } finally {
+        if (active) setLeaderboardsLoading(false);
+      }
+    };
+
+    void loadLeaderboards();
+    const interval = window.setInterval(() => { void loadLeaderboards(); }, 30_000);
     return () => {
       active = false;
       window.clearInterval(interval);
@@ -333,6 +439,18 @@ export default function HomePage() {
             )}
           </article>
         </aside>
+      </section>
+
+      <section className="mx-auto mt-10 max-w-7xl">
+        <header className="mb-5">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-blue-700">Hall of fame</p>
+          <h2 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">All-time leaderboards</h2>
+          <p className="mt-1 text-sm text-slate-500">Each student appears once per mode, ranked by their best final score.</p>
+        </header>
+        <div className="grid gap-5 lg:grid-cols-2">
+          <GlobalLeaderboardCard mode="prompt" entries={leaderboards.prompt} loading={leaderboardsLoading} error={leaderboardsError} />
+          <GlobalLeaderboardCard mode="manual" entries={leaderboards.manual} loading={leaderboardsLoading} error={leaderboardsError} />
+        </div>
       </section>
 
     </main>

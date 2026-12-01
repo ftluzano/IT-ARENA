@@ -816,18 +816,22 @@ export default function RoomPage() {
               </div>
               <p className="relative mt-4 text-xs leading-5 text-slate-400">Prompt and manual builds are ranked independently. Each result includes the AI score and any applied deduction.</p>
             </header>
-            <LeaderboardSection
-              mode="prompt"
-              entries={promptLeaderboard}
-              currentUserId={currentPlayer.user_id}
-              onPreview={setPreviewPlayer}
-            />
-            <LeaderboardSection
-              mode="manual"
-              entries={manualLeaderboard}
-              currentUserId={currentPlayer.user_id}
-              onPreview={setPreviewPlayer}
-            />
+            {(room.mode === "prompt" || room.mode === "mixed") && (
+              <LeaderboardSection
+                mode="prompt"
+                entries={promptLeaderboard}
+                currentUserId={currentPlayer.user_id}
+                onPreview={setPreviewPlayer}
+              />
+            )}
+            {(room.mode === "manual" || room.mode === "mixed") && (
+              <LeaderboardSection
+                mode="manual"
+                entries={manualLeaderboard}
+                currentUserId={currentPlayer.user_id}
+                onPreview={setPreviewPlayer}
+              />
+            )}
             {isHost && <button onClick={() => router.push("/")} className="mx-auto mt-6 flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-sm text-slate-300 hover:bg-white/5"><ArrowLeft size={15} /> Back to home</button>}
           </section>
         )}

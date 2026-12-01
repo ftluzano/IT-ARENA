@@ -90,42 +90,90 @@ ${previousCode ? `EXISTING APP TO ITERATE ON:\n${previousCode.slice(0, 18000)}\n
 
 Return ONLY a complete, self-contained HTML document. Include CSS inline and use Tailwind CSS from https://cdn.tailwindcss.com. Use vanilla JavaScript only when the requested features need it; omit JavaScript for static pages. Do not use other external libraries or markdown fences. Keep the page compact and responsive, with no unnecessary comments or duplicated markup, and target fewer than 2,000 output tokens. For a fast first preview, keep the head minimal, place visible semantic content at the start of the body, and put the Tailwind CDN script immediately before the closing body tag.`,
               }];
-              const appendCompletion = async (completion: AsyncIterable<string>) => {
-                for await (const text of completion) {
-                  codeHtml += text;
-                  send({ type: "chunk", text });
+
+              const appendCompletion = async (
+                providerName: string,
+                createCompletion: (signal: AbortSignal) => Promise<AsyncIterable<string>>,
+              ) => {
+                const controller = new AbortController();
+                const abortOnDisconnect = () => controller.abort(request.signal.reason);
+                if (request.signal.aborted) {
+                  abortOnDisconnect();
+                } else {
+                  request.signal.addEventListener("abort", abortOnDisconnect, { once: true });
+                }
+
+                let firstTokenTimer: ReturnType<typeof setTimeout> | undefined;
+                const firstTokenTimeout = new Promise<never>((_, reject) => {
+                  firstTokenTimer = setTimeout(() => {
+                    const error = new Error(`${providerName} took too long to start generating.`);
+                    controller.abort(error);
+                    reject(error);
+                  }, 10_000);
+                });
+
+                try {
+                  const completion = await Promise.race([
+                    createCompletion(controller.signal),
+                    firstTokenTimeout,
+                  ]);
+                  const iterator = completion[Symbol.asyncIterator]();
+                  let next = await Promise.race([iterator.next(), firstTokenTimeout]);
+                  if (firstTokenTimer) clearTimeout(firstTokenTimer);
+
+                  while (!next.done) {
+                    const text = next.value;
+                    if (text) {
+                      codeHtml += text;
+                      send({ type: "chunk", text });
+                    }
+                    next = await iterator.next();
+                  }
+                } finally {
+                  if (firstTokenTimer) clearTimeout(firstTokenTimer);
+                  request.signal.removeEventListener("abort", abortOnDisconnect);
                 }
               };
 
-              if (process.env.OPENROUTER_API_KEY) {
+              const generateWithOpenRouter = async () => {
+                const models = getRandomizedModels();
+                await appendCompletion("OpenRouter", (signal) => streamWithOpenRouter(messages, signal, {
+                  model: models[0],
+                  models: models.slice(1),
+                  maxTokens: 3600,
+                }));
+                if (!/^<!doctype html|^<html/i.test(codeHtml.trim())) {
+                  throw new Error("OpenRouter did not return a complete HTML document.");
+                }
+              };
+              const generateWithGemini = async () => {
+                await appendCompletion("Gemini", (signal) => streamWithGemini(messages[0].content, signal));
+                if (!/^<!doctype html|^<html/i.test(codeHtml.trim())) {
+                  throw new Error("Gemini did not return a complete HTML document.");
+                }
+              };
+              const hasGemini = Boolean(process.env.GEMINI_API_KEY);
+              const hasOpenRouter = Boolean(process.env.OPENROUTER_API_KEY);
+
+              if (hasGemini) {
+                send({ type: "status", status: "Starting Gemini build…" });
                 try {
-                  const models = getRandomizedModels();
-                  send({ type: "status", status: "Connecting to an AI builder…" });
-                  const completion = await streamWithOpenRouter(messages, request.signal, {
-                    model: models[0],
-                    models: models.slice(1),
-                    maxTokens: 3600,
-                  });
-                  send({ type: "status", status: "Writing your website…" });
-                  await appendCompletion(completion);
-                } catch (openRouterError) {
-                  if (!process.env.GEMINI_API_KEY || request.signal.aborted) throw openRouterError;
-                  console.error("OpenRouter generation failed; switching to Gemini:", openRouterError);
+                  await generateWithGemini();
+                } catch (geminiError) {
+                  if (!hasOpenRouter || request.signal.aborted) throw geminiError;
+                  console.error("Gemini generation failed; switching to OpenRouter:", geminiError);
                   codeHtml = "";
                   send({ type: "reset" });
-                  send({ type: "status", status: "OpenRouter could not finish. Switching to Gemini…" });
-                  await appendCompletion(await streamWithGemini(messages[0].content, request.signal));
+                  send({ type: "status", status: "Gemini could not finish. Switching to OpenRouter…" });
+                  await generateWithOpenRouter();
                 }
-              } else if (process.env.GEMINI_API_KEY) {
-                send({ type: "status", status: "Building with Gemini…" });
-                await appendCompletion(await streamWithGemini(messages[0].content, request.signal));
+              } else if (hasOpenRouter) {
+                send({ type: "status", status: "Connecting to an AI builder…" });
+                await generateWithOpenRouter();
               } else {
-                throw new Error("Configure OPENROUTER_API_KEY or GEMINI_API_KEY to enable build generation.");
+                throw new Error("Configure GEMINI_API_KEY or OPENROUTER_API_KEY to enable build generation.");
               }
 
-              if (!/^<!doctype html|^<html/i.test(codeHtml.trim())) {
-                throw new Error("The AI provider did not return a complete HTML document.");
-              }
               if (Date.now() >= room.ends_at!) throw new Error("The round ended before the build could be saved.");
 
               await db.execute({
