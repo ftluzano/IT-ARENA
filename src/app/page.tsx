@@ -106,11 +106,8 @@ export default function HomePage() {
       </header>
 
       <section className="mx-auto max-w-7xl pb-8 pt-12 sm:pb-10 sm:pt-16">
-        <div className="mb-3 text-xs font-semibold uppercase tracking-[0.13em] text-blue-700">
-          BSIT · WEB DEVELOPMENT
-        </div>
         <h1 className="max-w-3xl text-4xl font-semibold leading-tight tracking-[-0.035em] text-slate-950 sm:text-5xl">
-          Build, learn, <span className="text-blue-700">compete.</span>
+          Build, <span className="text-blue-700">Compete,</span> Win.
         </h1>
         <p className="mt-3 text-base text-slate-600">A coding arena for the classroom.</p>
       </section>
