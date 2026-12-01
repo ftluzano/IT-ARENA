@@ -1,5 +1,5 @@
 import { getUserIdentity, jsonError } from "@/lib/identity";
-import { asString, isBuildMode, makeId, type BuildMode } from "@/lib/room";
+import { asString, HOST_HEARTBEAT_INTERVAL_MS, HOST_PRESENCE_TIMEOUT_MS, isBuildMode, makeId, type BuildMode } from "@/lib/room";
 import { ensureSchema, getDb } from "@/lib/turso";
 
 type RoomRow = {
@@ -16,12 +16,35 @@ type RoomRow = {
   status: "lobby" | "active" | "judging" | "finished";
   started_at: number | null;
   ends_at: number | null;
+  host_last_seen_at: number;
   created_at: number;
 };
 
 async function findRoom(code: string): Promise<RoomRow | undefined> {
   const result = await getDb().execute({ sql: "SELECT * FROM rooms WHERE code = ?", args: [code] });
   return result.rows[0] as unknown as RoomRow | undefined;
+}
+
+async function keepRoomHostAlive(room: RoomRow, userId: string): Promise<RoomRow | undefined> {
+  const now = Date.now();
+  if (room.host_user_id === userId) {
+    if (Number(room.host_last_seen_at) <= now - HOST_HEARTBEAT_INTERVAL_MS) {
+      await getDb().execute({
+        sql: "UPDATE rooms SET host_last_seen_at = ? WHERE id = ? AND host_user_id = ? AND host_last_seen_at <= ?",
+        args: [now, room.id, userId, now - HOST_HEARTBEAT_INTERVAL_MS],
+      });
+    }
+    return room;
+  }
+
+  const cutoff = now - HOST_PRESENCE_TIMEOUT_MS;
+  if (Number(room.host_last_seen_at) > cutoff) return room;
+
+  const deleted = await getDb().execute({
+    sql: "DELETE FROM rooms WHERE id = ? AND host_last_seen_at <= ?",
+    args: [room.id, cutoff],
+  });
+  return deleted.rowsAffected ? undefined : findRoom(room.code);
 }
 
 export async function GET(request: Request, context: { params: Promise<{ code: string }> }) {
@@ -32,8 +55,10 @@ export async function GET(request: Request, context: { params: Promise<{ code: s
     await ensureSchema();
     const { code: rawCode } = await context.params;
     const code = rawCode.toUpperCase();
-    let room = await findRoom(code);
-    if (!room) return jsonError("Room not found.", 404);
+    const foundRoom = await findRoom(code);
+    if (!foundRoom) return jsonError("Room not found.", 404);
+    let room = await keepRoomHostAlive(foundRoom, identity.userId);
+    if (!room) return jsonError("This room is no longer available because the host left.", 404);
 
     await getDb().execute({
       sql: `UPDATE room_players SET display_name = ?, avatar_url = ?
@@ -47,7 +72,9 @@ export async function GET(request: Request, context: { params: Promise<{ code: s
         sql: "UPDATE rooms SET status = 'judging' WHERE id = ? AND status = 'active' AND ends_at <= ?",
         args: [room.id, Date.now()],
       });
-      room = (await findRoom(code))!;
+      const updatedRoom = await findRoom(code);
+      if (!updatedRoom) return jsonError("Room not found.", 404);
+      room = updatedRoom;
     }
 
     if (new URL(request.url).searchParams.get("presence") === "1") {
@@ -96,8 +123,10 @@ export async function PATCH(request: Request, context: { params: Promise<{ code:
     const code = rawCode.toUpperCase();
     const body = await request.json();
     const action = asString(body.action);
-    const room = await findRoom(code);
-    if (!room) return jsonError("Room not found.", 404);
+    const foundRoom = await findRoom(code);
+    if (!foundRoom) return jsonError("Room not found.", 404);
+    const room = await keepRoomHostAlive(foundRoom, identity.userId);
+    if (!room) return jsonError("This room is no longer available because the host left.", 404);
 
     const db = getDb();
     if (action === "leave") {

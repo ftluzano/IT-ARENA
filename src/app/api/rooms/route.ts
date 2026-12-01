@@ -1,5 +1,5 @@
 import { getUserIdentity, jsonError } from "@/lib/identity";
-import { asString, makeId, makeRoomCode, type BuildMode } from "@/lib/room";
+import { asString, HOST_PRESENCE_TIMEOUT_MS, makeId, makeRoomCode, type BuildMode } from "@/lib/room";
 import { ensureSchema, getDb } from "@/lib/turso";
 
 const allowedModes: BuildMode[] = ["prompt", "manual"];
@@ -8,7 +8,13 @@ const allowedDurations = [180, 300, 600, 900];
 export async function GET() {
   try {
     await ensureSchema();
-    const result = await getDb().execute(`
+    const db = getDb();
+    const now = Date.now();
+    await db.execute({
+      sql: "DELETE FROM rooms WHERE host_last_seen_at IS NULL OR host_last_seen_at <= ?",
+      args: [now - HOST_PRESENCE_TIMEOUT_MS],
+    });
+    const result = await db.execute(`
       SELECT r.id, r.code, r.title, r.mode, r.visibility, r.max_players, r.duration_sec, r.created_at,
         (SELECT display_name FROM room_players WHERE room_id = r.id AND role = 'host' LIMIT 1) AS host_name,
         (SELECT COUNT(*) FROM room_players WHERE room_id = r.id AND role = 'student' AND seat_number IS NOT NULL) AS seated_count
@@ -68,9 +74,9 @@ export async function POST(request: Request) {
       try {
         await db.batch([
           {
-            sql: `INSERT INTO rooms (id, code, host_user_id, title, brief, design_theme, visibility, mode, max_players, duration_sec, prompt_limit, loss_penalty, status, created_at)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'lobby', ?)`,
-            args: [id, code, identity.userId, title, brief, designTheme, visibility, mode, maxPlayers, durationSec, promptLimit, lossPenalty, now],
+            sql: `INSERT INTO rooms (id, code, host_user_id, title, brief, design_theme, visibility, mode, max_players, duration_sec, prompt_limit, loss_penalty, status, host_last_seen_at, created_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'lobby', ?, ?)`,
+            args: [id, code, identity.userId, title, brief, designTheme, visibility, mode, maxPlayers, durationSec, promptLimit, lossPenalty, now, now],
           },
           {
             sql: `INSERT INTO room_players (id, room_id, user_id, display_name, avatar_url, role, chosen_mode, prompts_used, joined_at)

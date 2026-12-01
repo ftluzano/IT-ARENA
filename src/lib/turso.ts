@@ -36,6 +36,7 @@ export function ensureSchema(): Promise<void> {
           status TEXT NOT NULL DEFAULT 'lobby' CHECK(status IN ('lobby', 'active', 'judging', 'finished')),
           started_at INTEGER,
           ends_at INTEGER,
+          host_last_seen_at INTEGER NOT NULL DEFAULT 0,
           created_at INTEGER NOT NULL
         )`,
         `CREATE TABLE IF NOT EXISTS room_players (
@@ -94,6 +95,11 @@ export function ensureSchema(): Promise<void> {
       if (!existingRoomColumns.has("visibility")) {
         await db.execute("ALTER TABLE rooms ADD COLUMN visibility TEXT NOT NULL DEFAULT 'private' CHECK(visibility IN ('public', 'private'))");
       }
+      if (!existingRoomColumns.has("host_last_seen_at")) {
+        await db.execute("ALTER TABLE rooms ADD COLUMN host_last_seen_at INTEGER NOT NULL DEFAULT 0");
+        await db.execute("UPDATE rooms SET host_last_seen_at = ? WHERE host_last_seen_at = 0", [Date.now()]);
+      }
+      await db.execute("CREATE INDEX IF NOT EXISTS idx_rooms_host_last_seen ON rooms(host_last_seen_at)");
       if (!existingPlayerColumns.has("avatar_url")) {
         await db.execute("ALTER TABLE room_players ADD COLUMN avatar_url TEXT");
       }

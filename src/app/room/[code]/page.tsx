@@ -352,7 +352,7 @@ export default function RoomPage() {
     return () => window.clearInterval(interval);
   }, [data?.room.ends_at, data?.room.status, refresh]);
 
-  const isHost = Boolean(data && data.room.host_user_id === data.currentPlayer?.user_id);
+  const isHost = Boolean(data && user?.id && data.room.host_user_id === user.id);
 
   async function sendRoomAction(action: string, extra: Record<string, string | number> = {}) {
     setActionError("");

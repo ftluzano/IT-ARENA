@@ -2,6 +2,9 @@ export type GameMode = "prompt" | "manual" | "mixed";
 export type BuildMode = "prompt" | "manual";
 export type RoomStatus = "lobby" | "active" | "judging" | "finished";
 
+export const HOST_HEARTBEAT_INTERVAL_MS = 10_000;
+export const HOST_PRESENCE_TIMEOUT_MS = 30_000;
+
 export function isBuildMode(value: unknown): value is BuildMode {
   return value === "prompt" || value === "manual";
 }
