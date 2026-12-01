@@ -22,7 +22,7 @@ export async function POST(request: Request, context: { params: Promise<{ code: 
       return jsonError("The arena is not accepting saves right now.", 409);
     }
     const playerResult = await db.execute({
-      sql: "SELECT chosen_mode FROM room_players WHERE room_id = ? AND user_id = ?",
+      sql: "SELECT chosen_mode FROM room_players WHERE room_id = ? AND user_id = ? AND (role = 'host' OR seat_number IS NOT NULL)",
       args: [room.id, identity.userId],
     });
     const player = playerResult.rows[0];

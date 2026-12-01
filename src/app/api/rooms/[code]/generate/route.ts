@@ -1,5 +1,5 @@
 import { getUserIdentity, jsonError } from "@/lib/identity";
-import { getGemini } from "@/lib/gemini";
+import { generateWithOpenRouter } from "@/lib/openrouter";
 import { asString, makeId } from "@/lib/room";
 import { ensureSchema, getDb } from "@/lib/turso";
 
@@ -32,7 +32,7 @@ export async function POST(request: Request, context: { params: Promise<{ code: 
     }
 
     const playerResult = await db.execute({
-      sql: "SELECT chosen_mode, prompts_used FROM room_players WHERE room_id = ? AND user_id = ?",
+      sql: "SELECT chosen_mode, prompts_used FROM room_players WHERE room_id = ? AND user_id = ? AND (role = 'host' OR seat_number IS NOT NULL)",
       args: [room.id, identity.userId],
     });
     const player = playerResult.rows[0];
@@ -52,12 +52,9 @@ export async function POST(request: Request, context: { params: Promise<{ code: 
         args: [room.id, identity.userId],
       });
       const previousCode = asString(previousResult.rows[0]?.code_html);
-      const response = await getGemini().models.generateContent({
-        model: "gemini-3.1-flash",
-        contents: [{
-          role: "user",
-          parts: [{
-            text: `Create or refine a single-file web app for this BSIT classroom project.
+      const codeHtml = await generateWithOpenRouter([{
+        role: "user",
+        content: `Create or refine a single-file web app for this BSIT classroom project.
 
 PROJECT BRIEF:
 ${room.brief}
@@ -68,12 +65,9 @@ ${prompt}
 ${previousCode ? `EXISTING APP TO ITERATE ON:\n${previousCode.slice(0, 18000)}\n\nPreserve working features while implementing the request.` : ""}
 
 Return ONLY a complete, self-contained HTML document. Include all CSS and vanilla JavaScript inline. Use Tailwind CSS from https://cdn.tailwindcss.com. Do not use external libraries other than that CDN, do not use markdown fences, and make the result responsive and functional.`,
-          }],
-        }],
-      });
-      const codeHtml = response.text?.trim();
+      }]);
       if (!codeHtml || !/^<!doctype html|^<html/i.test(codeHtml)) {
-        throw new Error("Gemini did not return a complete HTML document.");
+        throw new Error("OpenRouter did not return a complete HTML document.");
       }
       if (Date.now() >= room.ends_at!) throw new Error("The round ended before the build could be saved.");
 

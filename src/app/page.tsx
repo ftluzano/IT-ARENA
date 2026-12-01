@@ -3,8 +3,10 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import { SignInButton, UserButton, useUser } from "@clerk/nextjs";
-import { ArrowRight, Check, Code2, Users } from "lucide-react";
+import { ArrowRight, Check, Users } from "lucide-react";
+import devArenaLogo from "./images/dev1.png";
 
 const themePresets = ["Neo-brutalist", "Glassmorphism", "Retro terminal", "Minimal editorial"];
 
@@ -84,9 +86,7 @@ export default function HomePage() {
     <main className="min-h-screen bg-[#f5f7fa] px-4 pb-14 pt-5 text-slate-900 sm:px-7 sm:pt-7">
       <header className="mx-auto flex max-w-7xl items-center justify-between border-b border-slate-200 pb-4">
         <Link href="/" className="flex items-center gap-2.5 text-[15px] font-semibold tracking-tight text-slate-900">
-          <span className="grid size-9 place-items-center rounded-lg bg-slate-900 text-white">
-            <Code2 size={18} />
-          </span>
+          <Image src={devArenaLogo} alt="" width={36} height={36} className="size-9 shrink-0 rounded-full object-cover ring-1 ring-slate-900/10" />
           DevArena
         </Link>
         <div className="flex items-center gap-3">

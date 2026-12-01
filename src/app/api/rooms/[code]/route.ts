@@ -35,6 +35,13 @@ export async function GET(_request: Request, context: { params: Promise<{ code: 
     let room = await findRoom(code);
     if (!room) return jsonError("Room not found.", 404);
 
+    await getDb().execute({
+      sql: `UPDATE room_players SET display_name = ?, avatar_url = ?
+            WHERE room_id = ? AND user_id = ?
+              AND (display_name != ? OR avatar_url IS NOT ?)`,
+      args: [identity.displayName, identity.avatarUrl, room.id, identity.userId, identity.displayName, identity.avatarUrl],
+    });
+
     if (room.status === "active" && room.ends_at && Date.now() >= room.ends_at) {
       await getDb().execute({
         sql: "UPDATE rooms SET status = 'judging' WHERE id = ? AND status = 'active' AND ends_at <= ?",
@@ -44,7 +51,7 @@ export async function GET(_request: Request, context: { params: Promise<{ code: 
     }
 
     const [playersResult, submissionsResult] = await Promise.all([
-      getDb().execute({ sql: "SELECT id, user_id, display_name, role, chosen_mode, prompts_used, joined_at FROM room_players WHERE room_id = ? ORDER BY joined_at", args: [room.id] }),
+      getDb().execute({ sql: "SELECT id, user_id, display_name, avatar_url, seat_number, role, chosen_mode, prompts_used, joined_at FROM room_players WHERE room_id = ? ORDER BY joined_at", args: [room.id] }),
       getDb().execute({ sql: "SELECT user_id, build_mode, last_prompt, code_html, score, raw_score, deduction, feedback_json, updated_at FROM submissions WHERE room_id = ?", args: [room.id] }),
     ]);
 
@@ -92,16 +99,6 @@ export async function PATCH(request: Request, context: { params: Promise<{ code:
     if (action === "join") {
       if (room.status !== "lobby") return jsonError("This room is no longer accepting players.", 409);
 
-      const existing = await db.execute({
-        sql: "SELECT id, chosen_mode FROM room_players WHERE room_id = ? AND user_id = ?",
-        args: [room.id, identity.userId],
-      });
-      if (existing.rows.length) return Response.json({ code });
-
-      const playersResult = await db.execute({ sql: "SELECT COUNT(*) AS count FROM room_players WHERE room_id = ?", args: [room.id] });
-      const playersCount = Number(playersResult.rows[0]?.count ?? 0);
-      if (playersCount >= room.max_players) return jsonError("This room is full.", 409);
-
       const requestedMode = body.mode;
       const chosenMode: BuildMode = room.mode === "manual" ? "manual" : room.mode === "prompt" ? "prompt" : isBuildMode(requestedMode) ? requestedMode : "prompt";
       if (room.mode !== "mixed" && requestedMode && requestedMode !== room.mode) {
@@ -109,13 +106,13 @@ export async function PATCH(request: Request, context: { params: Promise<{ code:
       }
 
       const joined = await db.execute({
-        sql: `INSERT INTO room_players (id, room_id, user_id, display_name, role, chosen_mode, prompts_used, joined_at)
-              SELECT ?, r.id, ?, ?, 'student', ?, 0, ?
+        sql: `INSERT INTO room_players (id, room_id, user_id, display_name, avatar_url, role, chosen_mode, prompts_used, seat_number, joined_at)
+              SELECT ?, r.id, ?, ?, ?, 'student', ?, 0, NULL, ?
               FROM rooms r
               WHERE r.id = ? AND r.status = 'lobby'
-                AND (SELECT COUNT(*) FROM room_players WHERE room_id = r.id) < r.max_players
-              ON CONFLICT(room_id, user_id) DO NOTHING`,
-        args: [makeId(), identity.userId, identity.displayName, chosenMode, Date.now(), room.id],
+              ON CONFLICT(room_id, user_id) DO UPDATE SET
+                display_name = excluded.display_name, avatar_url = excluded.avatar_url`,
+        args: [makeId(), identity.userId, identity.displayName, identity.avatarUrl, chosenMode, Date.now(), room.id],
       });
       if (!joined.rowsAffected) {
         const duplicate = await db.execute({
@@ -127,15 +124,66 @@ export async function PATCH(request: Request, context: { params: Promise<{ code:
       return Response.json({ code });
     }
 
+    if (action === "take_seat") {
+      if (room.status !== "lobby") return jsonError("Seats can only be taken while the room is in the lobby.", 409);
+      const seatNumber = Number(body.seatNumber);
+      if (!Number.isInteger(seatNumber) || seatNumber < 1 || seatNumber >= room.max_players) {
+        return jsonError(`Choose a seat from 1 to ${room.max_players - 1}.`);
+      }
+
+      const member = await db.execute({
+        sql: "SELECT role FROM room_players WHERE room_id = ? AND user_id = ?",
+        args: [room.id, identity.userId],
+      });
+      if (!member.rows.length) return jsonError("Join the room before taking a seat.", 403);
+      if (member.rows[0].role !== "student") return jsonError("The host uses the instructor desk.", 403);
+
+      const occupant = await db.execute({
+        sql: "SELECT user_id FROM room_players WHERE room_id = ? AND seat_number = ?",
+        args: [room.id, seatNumber],
+      });
+      if (occupant.rows.length && occupant.rows[0].user_id !== identity.userId) {
+        return jsonError("That workstation is already occupied.", 409);
+      }
+
+      try {
+        const seated = await db.execute({
+          sql: `UPDATE room_players SET seat_number = ?, display_name = ?, avatar_url = ?
+                WHERE room_id = ? AND user_id = ? AND role = 'student'
+                  AND EXISTS (SELECT 1 FROM rooms WHERE id = ? AND status = 'lobby')`,
+          args: [seatNumber, identity.displayName, identity.avatarUrl, room.id, identity.userId, room.id],
+        });
+        if (!seated.rowsAffected) return jsonError("The room has started or you are no longer in it.", 409);
+      } catch (error) {
+        if (error instanceof Error && error.message.includes("room_players.room_id, room_players.seat_number")) {
+          return jsonError("That workstation was just taken by someone else. Choose another desk.", 409);
+        }
+        throw error;
+      }
+      return Response.json({ seatNumber });
+    }
+
+    if (action === "leave_seat") {
+      if (room.status !== "lobby") return jsonError("Seats can only be left while the room is in the lobby.", 409);
+      const left = await db.execute({
+        sql: `UPDATE room_players SET seat_number = NULL
+              WHERE room_id = ? AND user_id = ? AND role = 'student'
+                AND EXISTS (SELECT 1 FROM rooms WHERE id = ? AND status = 'lobby')`,
+        args: [room.id, identity.userId, room.id],
+      });
+      if (!left.rowsAffected) return jsonError("Join the room before leaving a seat.", 404);
+      return Response.json({ ok: true });
+    }
+
     if (action === "switch_mode") {
       if (room.status !== "lobby" || room.mode !== "mixed") return jsonError("Mode changes are only available in mixed-mode lobbies.", 409);
       const chosenMode = body.mode;
       if (!isBuildMode(chosenMode)) return jsonError("Choose prompt or manual mode.");
       const updated = await db.execute({
-        sql: "UPDATE room_players SET chosen_mode = ? WHERE room_id = ? AND user_id = ?",
+        sql: "UPDATE room_players SET chosen_mode = ? WHERE room_id = ? AND user_id = ? AND (role = 'host' OR seat_number IS NOT NULL)",
         args: [chosenMode, room.id, identity.userId],
       });
-      if (!updated.rowsAffected) return jsonError("Join the room before switching modes.", 404);
+      if (!updated.rowsAffected) return jsonError("Take a seat before switching modes.", 404);
       return Response.json({ ok: true });
     }
 
@@ -143,11 +191,28 @@ export async function PATCH(request: Request, context: { params: Promise<{ code:
       if (room.host_user_id !== identity.userId) return jsonError("Only the host can start the game.", 403);
       if (room.status !== "lobby") return jsonError("This room has already started.", 409);
       const now = Date.now();
-      const result = await db.execute({
-        sql: "UPDATE rooms SET status = 'active', started_at = ?, ends_at = ? WHERE id = ? AND status = 'lobby'",
-        args: [now, now + room.duration_sec * 1000, room.id],
-      });
-      if (!result.rowsAffected) return jsonError("The room could not be started.", 409);
+      const result = await db.batch([
+        {
+          sql: `UPDATE rooms SET status = 'active', started_at = ?, ends_at = ?
+                WHERE id = ? AND status = 'lobby'
+                  AND EXISTS (SELECT 1 FROM room_players WHERE room_id = ? AND role = 'student' AND seat_number IS NOT NULL)`,
+          args: [now, now + room.duration_sec * 1000, room.id, room.id],
+        },
+        {
+          sql: `DELETE FROM room_players
+                WHERE room_id = ? AND role = 'student' AND seat_number IS NULL
+                  AND EXISTS (SELECT 1 FROM rooms WHERE id = ? AND status = 'active')`,
+          args: [room.id, room.id],
+        },
+      ], "write");
+      if (!result[0].rowsAffected) {
+        const seated = await db.execute({
+          sql: "SELECT COUNT(*) AS count FROM room_players WHERE room_id = ? AND role = 'student' AND seat_number IS NOT NULL",
+          args: [room.id],
+        });
+        if (!Number(seated.rows[0]?.count ?? 0)) return jsonError("At least one student must take a seat before starting.", 409);
+        return jsonError("The room could not be started.", 409);
+      }
       return Response.json({ ok: true });
     }
 

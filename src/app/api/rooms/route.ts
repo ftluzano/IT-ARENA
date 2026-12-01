@@ -44,9 +44,9 @@ export async function POST(request: Request) {
             args: [id, code, identity.userId, title, brief, designTheme, mode, maxPlayers, durationSec, promptLimit, lossPenalty, now],
           },
           {
-            sql: `INSERT INTO room_players (id, room_id, user_id, display_name, role, chosen_mode, prompts_used, joined_at)
-                  VALUES (?, ?, ?, ?, 'host', ?, 0, ?)`,
-            args: [makeId(), id, identity.userId, identity.displayName, mode === "manual" ? "manual" : "prompt", now],
+            sql: `INSERT INTO room_players (id, room_id, user_id, display_name, avatar_url, role, chosen_mode, prompts_used, joined_at)
+                  VALUES (?, ?, ?, ?, ?, 'host', ?, 0, ?)`,
+            args: [makeId(), id, identity.userId, identity.displayName, identity.avatarUrl, mode === "manual" ? "manual" : "prompt", now],
           },
         ], "write");
         return Response.json({ code }, { status: 201 });

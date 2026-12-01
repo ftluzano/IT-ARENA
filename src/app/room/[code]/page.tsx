@@ -1,13 +1,16 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { html } from "@codemirror/lang-html";
 import { useParams, useRouter } from "next/navigation";
-import { UserButton } from "@clerk/nextjs";
+import { UserButton, useUser } from "@clerk/nextjs";
+import devArenaLogo from "../../images/dev1.png";
+import ClassroomLobby from "@/components/ClassroomLobby";
 import {
-  ArrowLeft, Check, Clock3, Code2, Copy, Crown, ExternalLink, Eye, LoaderCircle,
-  Medal, MessageCircle, MessageSquareText, Play, RefreshCw, Send, Sparkles, Trophy, Users,
+  ArrowLeft, Clock3, Code2, Crown, ExternalLink, Eye, LoaderCircle,
+  Medal, MessageCircle, MessageSquareText, RefreshCw, Send, Sparkles, Trophy,
   WandSparkles, X,
 } from "lucide-react";
 
@@ -34,6 +37,8 @@ type Player = {
   id: string;
   user_id: string;
   display_name: string;
+  avatar_url: string | null;
+  seat_number: number | null;
   role: "host" | "student";
   chosen_mode: "prompt" | "manual";
   prompts_used: number;
@@ -184,6 +189,7 @@ function LeaderboardSection({
 }
 
 export default function RoomPage() {
+  const { user } = useUser();
   const params = useParams<{ code: string }>();
   const code = String(params.code || "").toUpperCase();
   const router = useRouter();
@@ -198,6 +204,8 @@ export default function RoomPage() {
   const [previewHtml, setPreviewHtml] = useState("");
   const [generating, setGenerating] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [busySeat, setBusySeat] = useState<number | null>(null);
+  const [leavingSeat, setLeavingSeat] = useState(false);
   const [saving, setSaving] = useState(false);
   const [mobileTab, setMobileTab] = useState<"build" | "preview">("build");
   const [copied, setCopied] = useState(false);
@@ -307,7 +315,7 @@ export default function RoomPage() {
 
   const isHost = Boolean(data && data.room.host_user_id === data.currentPlayer?.user_id);
 
-  async function sendRoomAction(action: string, extra: Record<string, string> = {}) {
+  async function sendRoomAction(action: string, extra: Record<string, string | number> = {}) {
     setActionError("");
     const response = await fetch(`/api/rooms/${code}`, {
       method: "PATCH",
@@ -335,6 +343,32 @@ export default function RoomPage() {
       await sendRoomAction("switch_mode", { mode });
     } catch (reason) {
       setActionError(reason instanceof Error ? reason.message : "Could not switch build mode.");
+    }
+  }
+
+  async function takeSeat(seatNumber: number) {
+    setBusySeat(seatNumber);
+    try {
+      await sendRoomAction("take_seat", {
+        seatNumber,
+        displayName: data?.currentPlayer?.display_name ?? "",
+        avatarUrl: user?.imageUrl || data?.currentPlayer?.avatar_url || "",
+      });
+    } catch (reason) {
+      setActionError(reason instanceof Error ? reason.message : "Could not take that seat.");
+    } finally {
+      setBusySeat(null);
+    }
+  }
+
+  async function leaveSeat() {
+    setLeavingSeat(true);
+    try {
+      await sendRoomAction("leave_seat");
+    } catch (reason) {
+      setActionError(reason instanceof Error ? reason.message : "Could not leave your seat.");
+    } finally {
+      setLeavingSeat(false);
     }
   }
 
@@ -453,7 +487,10 @@ export default function RoomPage() {
 
   const { room, players, submissions, currentPlayer } = data;
   if (!currentPlayer) {
-    return <main className="grid min-h-screen place-items-center px-5"><div className="max-w-md rounded-3xl border border-white/10 bg-[#11131e] p-8 text-center"><h1 className="text-xl font-semibold text-white">You’re not in this room yet</h1><p className="mt-2 text-sm text-slate-400">Join from the home page to enter the arena.</p><button onClick={() => router.push("/")} className="mt-5 rounded-xl bg-violet-500 px-4 py-2 text-sm font-semibold">Join a room</button></div></main>;
+    const message = room.status === "lobby"
+      ? "Join from the home page to enter this room."
+      : "The game started before you took a seat, so you were not added to this round.";
+    return <main className="grid min-h-screen place-items-center px-5"><div className="max-w-md rounded-3xl border border-white/10 bg-[#11131e] p-8 text-center"><h1 className="text-xl font-semibold text-white">{room.status === "lobby" ? "You’re not in this room yet" : "This round has already started"}</h1><p className="mt-2 text-sm text-slate-400">{message}</p><button onClick={() => router.push("/")} className="mt-5 rounded-xl bg-violet-500 px-4 py-2 text-sm font-semibold">Back home</button></div></main>;
   }
 
   const chosenMode = currentPlayer.chosen_mode;
@@ -470,7 +507,7 @@ export default function RoomPage() {
         <div className="flex items-center gap-3">
           <button onClick={() => router.push("/")} aria-label="Back home" className="grid size-9 place-items-center rounded-xl border border-white/10 text-slate-400 hover:bg-white/5 hover:text-white"><ArrowLeft size={17} /></button>
           <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-white sm:text-sm">
-            <span className="grid size-8 place-items-center rounded-lg bg-violet-500"><Sparkles size={16} /></span>
+            <Image src={devArenaLogo} alt="" width={32} height={32} className="size-8 shrink-0 rounded-full object-cover ring-1 ring-white/15" />
             <span>DevArena</span>
           </div>
           <span className="hidden h-5 w-px bg-white/10 sm:block" />
@@ -488,60 +525,21 @@ export default function RoomPage() {
 
       <div className="mx-auto max-w-[1500px]">
         {room.status === "lobby" && (
-          <section className="mx-auto max-w-5xl py-10 sm:py-16">
-            <div className="grid gap-5 lg:grid-cols-[1.2fr_0.8fr]">
-              <article className="rounded-3xl border border-white/[0.09] bg-[#11131e]/90 p-6 sm:p-9">
-                <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.2em] text-violet-200"><span className="size-2 animate-pulse rounded-full bg-emerald-400" /> Waiting room</div>
-                <h1 className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl">{room.title}</h1>
-                <p className="mt-2 text-sm text-slate-400">Share this code with your classmates to fill the arena.</p>
-                <div className="mt-7 flex flex-wrap items-center gap-3">
-                  <div className="rounded-2xl border border-violet-300/20 bg-violet-400/[0.07] px-5 py-4 font-mono text-3xl font-bold tracking-[0.24em] text-white sm:px-7 sm:text-4xl">{room.code}</div>
-                  <button onClick={copyCode} className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-4 py-3 text-sm text-slate-200 transition hover:bg-white/5">{copied ? <Check size={16} /> : <Copy size={16} />}{copied ? "Copied" : "Copy code"}</button>
-                </div>
-                <div className="mt-7 grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-2xl border border-white/[0.07] bg-black/10 p-4">
-                    <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Project brief</p>
-                    <p className="mt-2 text-sm leading-6 text-slate-200">{room.brief}</p>
-                  </div>
-                  <div className="rounded-2xl border border-white/[0.07] bg-black/10 p-4">
-                    <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Arena setup</p>
-                    <p className="mt-2 text-sm text-slate-200">{room.mode === "mixed" ? "Mixed mode" : readableMode(room.mode)} · {Math.round(room.duration_sec / 60)} min round</p>
-                    <p className="mt-1 text-sm text-slate-400">{room.design_theme ? `Theme: ${room.design_theme}` : `${room.prompt_limit} prompts per player`}</p>
-                    <p className="mt-1 text-sm text-slate-400">Non-winner deduction: {room.loss_penalty} points per mode.</p>
-                    {room.mode === "mixed" && currentPlayer && (
-                      <div className="mt-4 flex gap-2">
-                        {(["prompt", "manual"] as const).map((mode) => <button key={mode} onClick={() => void switchMode(mode)} className={`rounded-lg border px-3 py-2 text-xs ${chosenMode === mode ? "border-violet-400/50 bg-violet-400/10 text-violet-100" : "border-white/10 text-slate-400 hover:text-white"}`}>{readableMode(mode)}</button>)}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </article>
-              <aside className="rounded-3xl border border-white/[0.09] bg-[#11131e]/90 p-6 sm:p-8">
-                <div className="flex items-center justify-between">
-                  <div><h2 className="text-lg font-semibold text-white">Players</h2><p className="mt-1 text-xs text-slate-500">Ready to build</p></div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] px-3 py-1.5 text-sm text-slate-200"><Users size={14} /> {players.length}<span className="text-slate-500">/ {room.max_players}</span></span>
-                </div>
-                <div className="mt-5 max-h-64 space-y-2 overflow-auto">
-                  {players.map((player) => <div key={player.id} className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-black/10 px-3 py-3">
-                    <span className={`relative grid size-8 place-items-center rounded-full text-xs font-semibold ${player.role === "host" ? "bg-amber-300/10 text-amber-200" : "bg-violet-400/10 text-violet-200"}`}>
-                      {player.display_name.slice(0, 1).toUpperCase()}
-                      <span className="absolute bottom-0 right-0 size-2 rounded-full border border-[#11131e] bg-emerald-400" />
-                    </span>
-                    <span className="min-w-0 flex-1 truncate text-sm text-slate-200">{player.display_name}{player.user_id === currentPlayer.user_id && <span className="text-slate-500"> (you)</span>}</span>
-                    <span className="text-[10px] uppercase tracking-wider text-slate-500">{player.role === "host" ? <span className="inline-flex items-center gap-1 text-amber-200"><Crown size={11} /> Host</span> : readableMode(player.chosen_mode)}</span>
-                    <button onClick={() => setChatOpen(true)} title={`Open room chat for ${player.display_name}`} aria-label={`Open room chat`} className="grid size-7 place-items-center rounded-lg text-slate-500 hover:bg-violet-300/10 hover:text-violet-200"><MessageCircle size={14} /></button>
-                  </div>)}
-                  {players.length < 2 && <div className="rounded-xl border border-dashed border-white/10 px-3 py-5 text-center text-xs text-slate-600">Waiting for classmates to join…</div>}
-                </div>
-                {isHost ? (
-                  <button disabled={starting || players.length < 1} onClick={() => void startGame()} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-violet-500 px-5 py-3.5 text-sm font-semibold text-white shadow-lg shadow-violet-950/30 transition hover:bg-violet-400 disabled:opacity-50">
-                    {starting ? <LoaderCircle className="animate-spin" size={16} /> : <Play size={16} fill="currentColor" />} Start game
-                  </button>
-                ) : <p className="mt-5 rounded-xl bg-white/[0.03] p-3 text-center text-xs text-slate-500">The host will start the game when everyone is ready.</p>}
-                {actionError && <p role="alert" className="mt-3 text-xs text-rose-200">{actionError}</p>}
-              </aside>
-            </div>
-          </section>
+          <ClassroomLobby
+            room={room}
+            players={players}
+            currentPlayer={currentPlayer}
+            busySeat={busySeat}
+            leavingSeat={leavingSeat}
+            starting={starting}
+            copied={copied}
+            actionError={actionError}
+            onCopyCode={() => void copyCode()}
+            onTakeSeat={(seatNumber) => void takeSeat(seatNumber)}
+            onLeaveSeat={() => void leaveSeat()}
+            onSwitchMode={(mode) => void switchMode(mode)}
+            onStart={() => void startGame()}
+          />
         )}
 
         {room.status === "active" && (
