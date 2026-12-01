@@ -205,6 +205,7 @@ export default function RoomPage() {
   const [codeHtml, setCodeHtml] = useState("");
   const [previewHtml, setPreviewHtml] = useState("");
   const [generating, setGenerating] = useState(false);
+  const [generationStatus, setGenerationStatus] = useState("");
   const [starting, setStarting] = useState(false);
   const [busySeat, setBusySeat] = useState<number | null>(null);
   const [leavingSeat, setLeavingSeat] = useState(false);
@@ -468,6 +469,7 @@ export default function RoomPage() {
   async function generateBuild(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setGenerating(true);
+    setGenerationStatus("Preparing your preview…");
     setActionError("");
     setMobileTab("preview");
     let generatedHtml = "";
@@ -493,14 +495,16 @@ export default function RoomPage() {
       const handleFrame = (frame: string) => {
         const data = frame.split(/\r?\n/).find((line) => line.startsWith("data:"))?.slice(5).trim();
         if (!data) return;
-        const message = JSON.parse(data) as { type?: unknown; text?: unknown; remaining?: unknown; error?: unknown };
+        const message = JSON.parse(data) as { type?: unknown; text?: unknown; status?: unknown; remaining?: unknown; error?: unknown };
         if (message.type === "chunk" && typeof message.text === "string") {
           generatedHtml += message.text;
           const bodyStart = generatedHtml.search(/<body\b[^>]*>/i);
-          if (!previewStarted && bodyStart >= 0 && generatedHtml.slice(bodyStart).replace(/<[^>]*>/g, "").trim().length >= 80) {
+          if (!previewStarted && bodyStart >= 0 && generatedHtml.slice(bodyStart).replace(/<[^>]*>/g, "").trim().length >= 24) {
             previewStarted = true;
             setPreviewHtml(generatedHtml);
           }
+        } else if (message.type === "status" && typeof message.status === "string") {
+          setGenerationStatus(message.status);
         } else if (message.type === "done" && typeof message.remaining === "number") {
           remainingTokens = message.remaining;
           streamFinished = true;
@@ -532,10 +536,12 @@ export default function RoomPage() {
       setRemaining(remainingTokens);
       setPrompt("");
       setMobileTab("preview");
+      setGenerationStatus("");
       void refresh().catch(() => undefined);
     } catch (reason) {
       setPreviewHtml(codeHtml);
       setActionError(reason instanceof Error ? reason.message : "Generation failed.");
+      setGenerationStatus("");
     } finally {
       setGenerating(false);
     }
@@ -611,6 +617,7 @@ export default function RoomPage() {
   })).sort((a, b) => (b.submission?.score ?? 0) - (a.submission?.score ?? 0));
   const promptLeaderboard = finishedLeaderboard.filter(({ player }) => player.chosen_mode === "prompt");
   const manualLeaderboard = finishedLeaderboard.filter(({ player }) => player.chosen_mode === "manual");
+  const promptPreviewPlaceholder = `<!doctype html><html><body style="font-family:system-ui;display:grid;place-items:center;min-height:100vh;color:#64748b"><div style="text-align:center;padding:24px"><h2>${generationStatus || "Starting your preview…"}</h2><p>Your page will appear as soon as the first HTML arrives.</p></div></body></html>`;
 
   return (
     <main className="min-h-screen px-3 pb-8 pt-3 sm:px-6 sm:pt-5">
@@ -683,7 +690,7 @@ export default function RoomPage() {
                       <textarea id="prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={3000} placeholder="Add a sticky navigation bar, improve mobile spacing, and make the event cards filterable…" className="min-h-48 flex-1 resize-none rounded-xl border border-white/[0.08] bg-[#0b0d16] p-4 text-sm leading-6 text-white outline-none placeholder:text-slate-600 focus:border-violet-400/40" />
                       <p className="mt-2 text-right text-[11px] text-slate-600">{prompt.length}/3000</p>
                       <button disabled={generating || !(remaining ?? room.prompt_limit - currentPlayer.prompts_used)} className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-violet-500 px-4 py-3 text-sm font-semibold text-white transition hover:bg-violet-400 disabled:cursor-not-allowed disabled:opacity-45">
-                        {generating ? <><LoaderCircle className="animate-spin" size={16} /> Building your idea…</> : <><Sparkles size={16} /> {codeHtml ? "Generate / refine" : "Generate build"}</>}
+                        {generating ? <><LoaderCircle className="animate-spin" size={16} /> {generationStatus || "Building your idea…"}</> : <><Sparkles size={16} /> {codeHtml ? "Generate / refine" : "Generate build"}</>}
                       </button>
                     </form>
                   </div>
@@ -704,7 +711,7 @@ export default function RoomPage() {
                   {chosenMode === "manual" && <span className="text-[11px] text-slate-500">Updates as you type</span>}
                 </div>
                 <div className="flex flex-1 bg-white">
-                  <iframe title="Your live web app preview" sandbox="allow-scripts" srcDoc={previewHtml || (chosenMode === "manual" ? starterHtml : generating ? "<!doctype html><html><body style='font-family:system-ui;display:grid;place-items:center;min-height:100vh;color:#64748b'><div style='text-align:center;padding:24px'><h2>Starting your preview…</h2><p>The page will appear here as it is generated.</p></div></body></html>" : "<!doctype html><html><body style='font-family:system-ui;display:grid;place-items:center;min-height:100vh;color:#64748b'><div style='text-align:center'><h2>Your preview will appear here</h2><p>Write a prompt to generate your app.</p></div></body></html>")} className="h-full min-h-[55vh] w-full border-0" />
+                  <iframe title="Your live web app preview" sandbox="allow-scripts" srcDoc={previewHtml || (chosenMode === "manual" ? starterHtml : generating ? promptPreviewPlaceholder : "<!doctype html><html><body style='font-family:system-ui;display:grid;place-items:center;min-height:100vh;color:#64748b'><div style='text-align:center'><h2>Your preview will appear here</h2><p>Write a prompt to generate your app.</p></div></body></html>")} className="h-full min-h-[55vh] w-full border-0" />
                 </div>
               </article>
             </div>

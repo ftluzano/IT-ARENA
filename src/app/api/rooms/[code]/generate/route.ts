@@ -57,14 +57,27 @@ export async function POST(request: Request, context: { params: Promise<{ code: 
     };
 
     try {
-      const previousResult = await db.execute({
-        sql: "SELECT code_html FROM submissions WHERE room_id = ? AND user_id = ?",
-        args: [room.id, identity.userId],
-      });
-      const previousCode = asString(previousResult.rows[0]?.code_html);
-      const messages = [{
-        role: "user" as const,
-        content: `Create or refine a single-file web app for this BSIT classroom project.
+      const encoder = new TextEncoder();
+      let clientCancelled = false;
+      const eventStream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          let codeHtml = "";
+          let buildSaved = false;
+          const send = (event: Record<string, string | number>) => {
+            if (!clientCancelled) controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+          };
+
+          send({ type: "status", status: "Preparing your preview…" });
+          void (async () => {
+            try {
+              const previousResult = await db.execute({
+                sql: "SELECT code_html FROM submissions WHERE room_id = ? AND user_id = ?",
+                args: [room.id, identity.userId],
+              });
+              const previousCode = asString(previousResult.rows[0]?.code_html);
+              const messages = [{
+                role: "user" as const,
+                content: `Create or refine a single-file web app for this BSIT classroom project.
 
 PROJECT BRIEF:
 ${room.brief}
@@ -74,58 +87,50 @@ ${prompt}
 
 ${previousCode ? `EXISTING APP TO ITERATE ON:\n${previousCode.slice(0, 18000)}\n\nPreserve working features while implementing the request.` : ""}
 
-Return ONLY a complete, self-contained HTML document. Include all CSS and vanilla JavaScript inline. Use Tailwind CSS from https://cdn.tailwindcss.com. Do not use external libraries other than that CDN, do not use markdown fences, and make the result responsive and functional. Keep the page compact, focus on the core features, and target fewer than 2,000 output tokens.`,
-      }];
-      const models = getRandomizedModels();
-      const completion = await streamWithOpenRouter(messages, request.signal, {
-        model: models[0],
-        models: models.slice(1),
-        maxTokens: 2400,
-      });
-      const encoder = new TextEncoder();
-      let clientCancelled = false;
-      const eventStream = new ReadableStream<Uint8Array>({
-        async start(controller) {
-          let codeHtml = "";
-          let buildSaved = false;
-          const send = (event: Record<string, string | number>) => {
-            if (!clientCancelled) controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
-          };
-
-          try {
-            for await (const text of completion) {
-              codeHtml += text;
-              send({ type: "chunk", text });
-            }
-            if (!/^<!doctype html|^<html/i.test(codeHtml.trim())) {
-              throw new Error("OpenRouter did not return a complete HTML document.");
-            }
-            if (Date.now() >= room.ends_at!) throw new Error("The round ended before the build could be saved.");
-
-            await db.execute({
-              sql: `INSERT INTO submissions (id, room_id, user_id, build_mode, last_prompt, code_html, score, feedback_json, updated_at)
-                    VALUES (?, ?, ?, 'prompt', ?, ?, NULL, NULL, ?)
-                    ON CONFLICT(room_id, user_id) DO UPDATE SET
-                      build_mode = 'prompt', last_prompt = excluded.last_prompt, code_html = excluded.code_html,
-                      score = NULL, feedback_json = NULL, updated_at = excluded.updated_at`,
-              args: [makeId(), room.id, identity.userId, prompt, codeHtml, Date.now()],
-            });
-            buildSaved = true;
-            promptReserved = false;
-            send({ type: "done", remaining: Math.max(0, room.prompt_limit - Number(player.prompts_used) - 1) });
-          } catch (error) {
-            console.error("Streaming build generation failed:", error);
-            if (!buildSaved) {
-              try {
-                await releasePrompt();
-              } catch (releaseError) {
-                console.error("Failed to release reserved prompt token:", releaseError);
+Return ONLY a complete, self-contained HTML document. Include all CSS and vanilla JavaScript inline. Use Tailwind CSS from https://cdn.tailwindcss.com. Do not use external libraries other than that CDN, do not use markdown fences, and make the result responsive and functional. Keep the page compact, focus on the core features, and target fewer than 2,000 output tokens. For a fast first preview, keep the head minimal, place visible semantic content at the start of the body, and put the Tailwind CDN script immediately before the closing body tag.`,
+              }];
+              const models = getRandomizedModels();
+              send({ type: "status", status: "Connecting to an AI builder…" });
+              const completion = await streamWithOpenRouter(messages, request.signal, {
+                model: models[0],
+                models: models.slice(1),
+                maxTokens: 2400,
+              });
+              send({ type: "status", status: "Writing your website…" });
+              for await (const text of completion) {
+                codeHtml += text;
+                send({ type: "chunk", text });
               }
+              if (!/^<!doctype html|^<html/i.test(codeHtml.trim())) {
+                throw new Error("OpenRouter did not return a complete HTML document.");
+              }
+              if (Date.now() >= room.ends_at!) throw new Error("The round ended before the build could be saved.");
+
+              await db.execute({
+                sql: `INSERT INTO submissions (id, room_id, user_id, build_mode, last_prompt, code_html, score, feedback_json, updated_at)
+                      VALUES (?, ?, ?, 'prompt', ?, ?, NULL, NULL, ?)
+                      ON CONFLICT(room_id, user_id) DO UPDATE SET
+                        build_mode = 'prompt', last_prompt = excluded.last_prompt, code_html = excluded.code_html,
+                        score = NULL, feedback_json = NULL, updated_at = excluded.updated_at`,
+                args: [makeId(), room.id, identity.userId, prompt, codeHtml, Date.now()],
+              });
+              buildSaved = true;
+              promptReserved = false;
+              send({ type: "done", remaining: Math.max(0, room.prompt_limit - Number(player.prompts_used) - 1) });
+            } catch (error) {
+              console.error("Streaming build generation failed:", error);
+              if (!buildSaved) {
+                try {
+                  await releasePrompt();
+                } catch (releaseError) {
+                  console.error("Failed to release reserved prompt token:", releaseError);
+                }
+              }
+              send({ type: "error", error: error instanceof Error ? error.message : "Unable to generate your build." });
+            } finally {
+              if (!clientCancelled) controller.close();
             }
-            send({ type: "error", error: error instanceof Error ? error.message : "Unable to generate your build." });
-          } finally {
-            if (!clientCancelled) controller.close();
-          }
+          })();
         },
         cancel() {
           clientCancelled = true;
