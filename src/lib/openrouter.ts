@@ -29,7 +29,7 @@ type OpenRouterStreamChunk = {
 const FREE_BUILDER_POOL = [
   "particle-ai/particle-1:free",
   "recursive/flint-v1.0:free",
-  "baidu/ernie-5.5-flash-preview:free",
+  "nvidia/nemotron-3.5-lightning:free",
 ];
 
 export function getRandomizedModels(): string[] {
@@ -65,7 +65,11 @@ function parseStreamFrame(frame: string): { text?: string; done?: boolean } {
     throw new Error("OpenRouter sent an invalid streaming response.");
   }
   if (chunk.error?.message) throw new Error(chunk.error.message);
-  if (chunk.choices?.[0]?.finish_reason === "error") {
+  const finishReason = chunk.choices?.[0]?.finish_reason;
+  if (finishReason === "length") {
+    throw new Error("The AI stopped at the output limit. Try a simpler build request.");
+  }
+  if (finishReason === "error") {
     throw new Error("The AI provider stopped the generation unexpectedly.");
   }
 
@@ -76,7 +80,7 @@ function parseStreamFrame(frame: string): { text?: string; done?: boolean } {
 export async function streamWithOpenRouter(
   messages: OpenRouterMessage[],
   signal?: AbortSignal,
-  options: { model?: string; models?: string[] } = {},
+  options: { model?: string; models?: string[]; maxTokens?: number } = {},
 ): Promise<AsyncIterable<string>> {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
@@ -94,6 +98,7 @@ export async function streamWithOpenRouter(
       model: options.model ?? "openrouter/free",
       ...(options.models?.length ? { models: options.models } : {}),
       messages,
+      max_tokens: options.maxTokens ?? 2400,
       provider: { sort: "throughput" },
       stream: true,
     }),
