@@ -109,6 +109,10 @@ function readableMode(mode: "prompt" | "manual") {
 
 type LeaderboardEntry = { player: Player; submission?: Submission };
 
+function playerInitials(name: string) {
+  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase() || "?";
+}
+
 function LeaderboardSection({
   mode,
   entries,
@@ -120,65 +124,84 @@ function LeaderboardSection({
   currentUserId: string;
   onPreview: (submission: Submission) => void;
 }) {
-  const label = mode === "prompt" ? "Prompt mode leaderboard" : "Manual code leaderboard";
+  const label = mode === "prompt" ? "Prompt mode" : "Manual code";
   const icon = mode === "prompt" ? <WandSparkles size={17} /> : <Code2 size={17} />;
+  const rankLabels = ["1st place", "2nd place", "3rd place"];
+  const modeName = mode === "prompt" ? "Prompt Mode" : "Manual Code";
 
   return (
-    <section className="mt-6 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#11131e]">
-      <div className="flex items-center justify-between border-b border-white/[0.07] px-4 py-4 sm:px-5">
-        <h2 className="flex items-center gap-2 text-base font-semibold text-white">{icon}{label}</h2>
-        <span className="text-xs text-slate-500">{entries.length} {entries.length === 1 ? "player" : "players"}</span>
+    <section className="mt-5 overflow-hidden rounded-3xl border border-white/[0.08] bg-[#11131e]/95 shadow-[0_18px_55px_-35px_rgba(0,0,0,0.8)]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] px-5 py-5 sm:px-7">
+        <div className="flex items-center gap-3">
+          <span className={`grid size-10 place-items-center rounded-xl ${mode === "prompt" ? "bg-violet-300/10 text-violet-200" : "bg-cyan-300/10 text-cyan-100"}`}>{icon}</span>
+          <div>
+            <h2 className="text-base font-semibold text-white sm:text-lg">{label} leaderboard</h2>
+            <p className="mt-0.5 text-xs text-slate-500">Ranked separately from the other build mode</p>
+          </div>
+        </div>
+        <span className="rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-300">{entries.length} {entries.length === 1 ? "player" : "players"}</span>
       </div>
       {entries.length === 0 ? (
-        <p className="px-5 py-8 text-center text-sm text-slate-500">No players entered this leaderboard.</p>
+        <div className="flex flex-col items-center px-5 py-12 text-center">
+          <span className="grid size-12 place-items-center rounded-2xl border border-white/[0.08] bg-white/[0.03] text-slate-500">{icon}</span>
+          <h3 className="mt-4 text-sm font-semibold text-slate-200">No {modeName} players</h3>
+          <p className="mt-1 max-w-sm text-xs leading-5 text-slate-500">No one selected this build mode for the round.</p>
+        </div>
       ) : (
         <>
-          <div className="grid gap-3 p-3 sm:grid-cols-3 sm:p-5">
+          <div className="grid items-end gap-3 p-4 sm:grid-cols-3 sm:gap-4 sm:p-7">
             {entries.slice(0, 3).map(({ player, submission }, index) => (
-              <article key={player.id} className={`rounded-2xl border p-4 text-center ${index === 0 ? "border-amber-200/20 bg-amber-200/[0.06]" : "border-white/[0.07] bg-black/10"}`}>
-                <span className={`mx-auto grid size-9 place-items-center rounded-xl ${index === 0 ? "bg-amber-200/10 text-amber-100" : "bg-white/[0.05] text-slate-300"}`}>{index === 0 ? <Crown size={18} /> : <Medal size={17} />}</span>
-                <p className="mt-2 text-[10px] uppercase tracking-[0.2em] text-slate-500">#{index + 1} {index === 0 ? "winner" : "place"}</p>
-                <p className="mt-1 truncate text-sm font-semibold text-white">{player.display_name}{player.user_id === currentUserId ? " (you)" : ""}</p>
-                <p className="mt-1 text-2xl font-bold text-violet-200">{submission?.score ?? 0}<span className="text-sm font-normal text-slate-500"> pts</span></p>
-                {submission && submission.code_html && <button onClick={() => onPreview(submission)} className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/5"><Eye size={13} /> Preview</button>}
+              <article key={player.id} className={`relative rounded-2xl border px-4 py-5 text-center transition-colors ${index === 0 ? "border-amber-200/25 bg-gradient-to-b from-amber-200/[0.09] to-amber-200/[0.02] sm:col-start-2 sm:row-start-1 sm:-translate-y-2" : index === 1 ? "border-white/[0.1] bg-white/[0.025] sm:col-start-1 sm:row-start-1" : "border-orange-200/15 bg-orange-200/[0.025] sm:col-start-3 sm:row-start-1"}`}>
+                <span className={`mx-auto grid size-11 place-items-center rounded-2xl ${index === 0 ? "bg-amber-200/10 text-amber-100" : index === 1 ? "bg-slate-300/10 text-slate-200" : "bg-orange-200/10 text-orange-100"}`}>{index === 0 ? <Crown size={20} /> : <Medal size={19} />}</span>
+                <p className={`mt-3 text-[10px] font-semibold uppercase tracking-[0.18em] ${index === 0 ? "text-amber-200" : "text-slate-400"}`}>{rankLabels[index]}</p>
+                <div className={`mx-auto mt-3 grid size-12 place-items-center rounded-full border text-sm font-semibold ${index === 0 ? "border-amber-100/20 bg-amber-100/10 text-amber-50" : "border-white/10 bg-white/[0.04] text-slate-200"}`}>{playerInitials(player.display_name)}</div>
+                <p className="mt-3 truncate text-sm font-semibold text-white">{player.display_name}</p>
+                {player.user_id === currentUserId && <span className="mt-1 inline-flex rounded-full bg-violet-300/10 px-2 py-0.5 text-[10px] font-medium text-violet-200">Your result</span>}
+                <p className={`mt-3 font-mono text-3xl font-semibold tracking-tight ${index === 0 ? "text-amber-100" : "text-white"}`}>{submission?.score ?? 0}<span className="ml-1 text-xs font-medium text-slate-500">PTS</span></p>
+                {submission?.code_html && <button onClick={() => onPreview(submission)} className="mt-4 inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-slate-200 transition hover:border-violet-300/30 hover:bg-violet-300/[0.07]"><Eye size={14} /> Preview build</button>}
               </article>
             ))}
           </div>
           <div className="border-t border-white/[0.07]">
+            <div className="hidden grid-cols-[minmax(0,1fr)_minmax(260px,1.3fr)_110px] gap-5 px-7 py-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500 sm:grid">
+              <span>Player</span><span>Score breakdown</span><span className="text-right">Final score</span>
+            </div>
             {entries.map(({ player, submission }, index) => {
               const feedback = submission?.feedback;
               return (
-                <article key={player.id} className="border-b border-white/[0.05] px-4 py-4 last:border-b-0 sm:px-5">
-                  <div className="grid grid-cols-[2.4rem_1fr_auto] items-center gap-3">
-                    <span className="font-mono text-sm text-slate-500">#{index + 1}</span>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-white">{player.display_name}{player.user_id === currentUserId && <span className="ml-1 text-slate-500">(you)</span>}</p>
-                      {!submission?.code_html && <p className="mt-0.5 text-xs text-slate-500">No build submitted</p>}
+                <article key={player.id} className="border-t border-white/[0.06] px-5 py-5 first:border-t-0 sm:px-7">
+                  <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(260px,1.3fr)_110px] sm:items-center">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className={`grid size-8 shrink-0 place-items-center rounded-lg font-mono text-xs font-semibold ${index === 0 ? "bg-amber-200/10 text-amber-100" : "bg-white/[0.04] text-slate-400"}`}>{String(index + 1).padStart(2, "0")}</span>
+                      <span className="grid size-10 shrink-0 place-items-center rounded-full border border-white/10 bg-white/[0.04] text-xs font-semibold text-slate-200">{playerInitials(player.display_name)}</span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-white">{player.display_name}</p>
+                        <p className="mt-1 text-xs text-slate-500">{player.user_id === currentUserId ? "Your result" : submission?.code_html ? "Build submitted" : "No build submitted"}</p>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <p className="font-mono text-lg font-semibold text-violet-200">{submission?.score ?? 0} pts</p>
-                      {submission && submission.deduction > 0 && <p className="text-[10px] text-rose-300">{submission.raw_score ?? 0} − {submission.deduction} loss deduction</p>}
-                      {submission && submission.deduction === 0 && <p className="text-[10px] text-slate-500">AI score {submission.raw_score ?? submission.score ?? 0}</p>}
+                  {submission ? (
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      {([
+                        ["Functionality", feedback?.functionality],
+                        ["UI / UX", feedback?.ui_ux],
+                        ["Brief / theme", feedback?.brief_or_theme_fit],
+                      ] as const).map(([name, score]) => (
+                        <div key={name} className="min-w-0">
+                          <div className="mb-1.5 flex justify-between gap-2 text-[11px] text-slate-400"><span className="truncate">{name}</span><span className="font-mono text-slate-300">{score ?? 0}</span></div>
+                          <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.07]"><div className="h-full rounded-full bg-gradient-to-r from-violet-400 to-cyan-300" style={{ width: `${Math.min(100, Math.max(0, score ?? 0))}%` }} /></div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : <div className="hidden sm:block" />}
+                    <div className="flex items-center justify-between gap-4 border-t border-white/[0.06] pt-3 sm:flex-col sm:items-end sm:justify-center sm:border-0 sm:pt-0">
+                      <div className="text-left sm:text-right">
+                        <p className="font-mono text-xl font-semibold text-white">{submission?.score ?? 0}<span className="ml-1 text-[10px] font-medium text-slate-500">PTS</span></p>
+                        {submission && submission.deduction > 0 ? <p className="mt-1 text-[10px] text-rose-300">AI {submission.raw_score ?? 0} · −{submission.deduction} deduction</p> : submission ? <p className="mt-1 text-[10px] text-slate-500">AI score {submission.raw_score ?? submission.score ?? 0}</p> : <p className="mt-1 text-[10px] text-slate-500">No submission</p>}
+                      </div>
+                      {submission?.code_html && <button onClick={() => onPreview(submission)} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-violet-300/30 hover:text-white"><ExternalLink size={13} /> View build</button>}
                     </div>
                   </div>
-                  {submission && (
-                    <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
-                      <div className="grid gap-2 sm:grid-cols-3">
-                        {([
-                          ["Functionality", feedback?.functionality],
-                          ["UI / UX", feedback?.ui_ux],
-                          ["Brief / theme", feedback?.brief_or_theme_fit],
-                        ] as const).map(([name, score]) => (
-                          <div key={name}>
-                            <div className="mb-1 flex justify-between text-[10px] text-slate-500"><span>{name}</span><span>{score ?? 0}</span></div>
-                            <div className="h-1 overflow-hidden rounded-full bg-white/[0.07]"><div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-cyan-300" style={{ width: `${Math.min(100, Math.max(0, score ?? 0))}%` }} /></div>
-                          </div>
-                        ))}
-                      </div>
-                      {submission.code_html && <button onClick={() => onPreview(submission)} className="inline-flex items-center justify-center gap-1.5 text-xs text-slate-400 hover:text-white"><ExternalLink size={13} /> View app</button>}
-                    </div>
-                  )}
-                  {feedback?.feedback && <p className="mt-3 flex gap-2 text-xs leading-5 text-slate-400"><MessageSquareText size={14} className="mt-0.5 shrink-0 text-violet-300" />{feedback.feedback}</p>}
+                  {feedback?.feedback && <p className="mt-4 flex gap-2.5 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-3 text-xs leading-5 text-slate-300"><MessageSquareText size={14} className="mt-0.5 shrink-0 text-violet-300" />{feedback.feedback}</p>}
                 </article>
               );
             })}
@@ -732,14 +755,36 @@ export default function RoomPage() {
         )}
 
         {room.status === "finished" && (
-          <section className="mx-auto max-w-5xl py-8 sm:py-12">
-            <div className="mb-7 text-center">
-              <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-amber-300/10 text-amber-200"><Trophy size={26} /></span>
-              <p className="mt-4 text-xs font-medium uppercase tracking-[0.22em] text-amber-200">Arena complete</p>
-              <h1 className="mt-2 text-3xl font-semibold tracking-tight text-white sm:text-4xl">The leaderboard</h1>
-              <p className="mt-2 text-sm text-slate-400">{room.title} · {players.length} players</p>
-            </div>
-            <p className="mb-2 text-center text-xs text-slate-500">Each mode is ranked independently. The host set a {room.loss_penalty}-point deduction for non-winners.</p>
+          <section className="mx-auto max-w-6xl py-6 sm:py-10">
+            <header className="relative mb-6 overflow-hidden rounded-3xl border border-white/[0.09] bg-[linear-gradient(125deg,rgba(124,58,237,0.12),rgba(17,19,30,0.96)_48%,rgba(8,145,178,0.08))] px-5 py-6 shadow-[0_24px_70px_-45px_rgba(0,0,0,0.9)] sm:mb-8 sm:px-8 sm:py-8">
+              <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-24 size-64 rounded-full bg-violet-500/[0.08] blur-3xl" />
+              <div className="relative flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <span className="inline-flex items-center gap-2 rounded-full border border-amber-200/15 bg-amber-200/[0.05] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-amber-100"><Trophy size={13} /> Round complete</span>
+                  <h1 className="mt-4 text-3xl font-semibold tracking-tight text-white sm:text-4xl">Final leaderboard</h1>
+                  <p className="mt-2 text-sm text-slate-400">{room.title}<span className="mx-2 text-slate-600">/</span>{players.length} {players.length === 1 ? "competitor" : "competitors"}</p>
+                </div>
+                <div className="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-black/10 px-4 py-3 sm:min-w-48">
+                  <span className="grid size-9 place-items-center rounded-xl bg-rose-300/[0.08] text-rose-200"><Medal size={17} /></span>
+                  <div><p className="text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500">Non-winner deduction</p><p className="mt-0.5 text-sm font-semibold text-slate-100">{room.loss_penalty > 0 ? `${room.loss_penalty} points` : "None"}</p></div>
+                </div>
+              </div>
+              <div className="relative mt-6 grid grid-cols-3 gap-2 border-t border-white/[0.08] pt-5 sm:max-w-2xl sm:gap-3">
+                <div className="rounded-xl border border-white/[0.06] bg-black/10 px-3 py-3 sm:px-4">
+                  <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500">Competitors</p>
+                  <p className="mt-1 text-xl font-semibold text-white">{players.length}</p>
+                </div>
+                <div className="rounded-xl border border-violet-300/[0.12] bg-violet-300/[0.035] px-3 py-3 sm:px-4">
+                  <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-violet-200/70">Prompt mode</p>
+                  <p className="mt-1 text-xl font-semibold text-white">{promptLeaderboard.length}</p>
+                </div>
+                <div className="rounded-xl border border-cyan-300/[0.12] bg-cyan-300/[0.035] px-3 py-3 sm:px-4">
+                  <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-cyan-100/70">Manual code</p>
+                  <p className="mt-1 text-xl font-semibold text-white">{manualLeaderboard.length}</p>
+                </div>
+              </div>
+              <p className="relative mt-4 text-xs leading-5 text-slate-400">Prompt and manual builds are ranked independently. Each result includes the AI score and any applied deduction.</p>
+            </header>
             <LeaderboardSection
               mode="prompt"
               entries={promptLeaderboard}
