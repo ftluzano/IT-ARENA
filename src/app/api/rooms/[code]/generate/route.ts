@@ -1,4 +1,5 @@
 import { getUserIdentity, jsonError } from "@/lib/identity";
+import { streamWithGemini } from "@/lib/gemini";
 import { getRandomizedModels, streamWithOpenRouter } from "@/lib/openrouter";
 import { asString, makeId } from "@/lib/room";
 import { ensureSchema, getDb } from "@/lib/turso";
@@ -89,20 +90,41 @@ ${previousCode ? `EXISTING APP TO ITERATE ON:\n${previousCode.slice(0, 18000)}\n
 
 Return ONLY a complete, self-contained HTML document. Include CSS inline and use Tailwind CSS from https://cdn.tailwindcss.com. Use vanilla JavaScript only when the requested features need it; omit JavaScript for static pages. Do not use other external libraries or markdown fences. Keep the page compact and responsive, with no unnecessary comments or duplicated markup, and target fewer than 2,000 output tokens. For a fast first preview, keep the head minimal, place visible semantic content at the start of the body, and put the Tailwind CDN script immediately before the closing body tag.`,
               }];
-              const models = getRandomizedModels();
-              send({ type: "status", status: "Connecting to an AI builder…" });
-              const completion = await streamWithOpenRouter(messages, request.signal, {
-                model: models[0],
-                models: models.slice(1),
-                maxTokens: 3600,
-              });
-              send({ type: "status", status: "Writing your website…" });
-              for await (const text of completion) {
-                codeHtml += text;
-                send({ type: "chunk", text });
+              const appendCompletion = async (completion: AsyncIterable<string>) => {
+                for await (const text of completion) {
+                  codeHtml += text;
+                  send({ type: "chunk", text });
+                }
+              };
+
+              if (process.env.OPENROUTER_API_KEY) {
+                try {
+                  const models = getRandomizedModels();
+                  send({ type: "status", status: "Connecting to an AI builder…" });
+                  const completion = await streamWithOpenRouter(messages, request.signal, {
+                    model: models[0],
+                    models: models.slice(1),
+                    maxTokens: 3600,
+                  });
+                  send({ type: "status", status: "Writing your website…" });
+                  await appendCompletion(completion);
+                } catch (openRouterError) {
+                  if (!process.env.GEMINI_API_KEY || request.signal.aborted) throw openRouterError;
+                  console.error("OpenRouter generation failed; switching to Gemini:", openRouterError);
+                  codeHtml = "";
+                  send({ type: "reset" });
+                  send({ type: "status", status: "OpenRouter could not finish. Switching to Gemini…" });
+                  await appendCompletion(await streamWithGemini(messages[0].content, request.signal));
+                }
+              } else if (process.env.GEMINI_API_KEY) {
+                send({ type: "status", status: "Building with Gemini…" });
+                await appendCompletion(await streamWithGemini(messages[0].content, request.signal));
+              } else {
+                throw new Error("Configure OPENROUTER_API_KEY or GEMINI_API_KEY to enable build generation.");
               }
+
               if (!/^<!doctype html|^<html/i.test(codeHtml.trim())) {
-                throw new Error("OpenRouter did not return a complete HTML document.");
+                throw new Error("The AI provider did not return a complete HTML document.");
               }
               if (Date.now() >= room.ends_at!) throw new Error("The round ended before the build could be saved.");
 

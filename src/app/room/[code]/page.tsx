@@ -528,6 +528,10 @@ export default function RoomPage() {
             previewStarted = true;
             setPreviewHtml(generatedHtml);
           }
+        } else if (message.type === "reset") {
+          generatedHtml = "";
+          previewStarted = false;
+          setPreviewHtml("");
         } else if (message.type === "status" && typeof message.status === "string") {
           setGenerationStatus(message.status);
         } else if (message.type === "done" && typeof message.remaining === "number") {
