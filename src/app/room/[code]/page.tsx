@@ -238,6 +238,8 @@ export default function RoomPage() {
   const [copied, setCopied] = useState(false);
   const [previewPlayer, setPreviewPlayer] = useState<Submission | null>(null);
   const [judgingError, setJudgingError] = useState("");
+  const [judgingProgress, setJudgingProgress] = useState<{ completed: number; total: number } | null>(null);
+  const [judgeRetry, setJudgeRetry] = useState(0);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatDraft, setChatDraft] = useState("");
@@ -604,19 +606,40 @@ export default function RoomPage() {
   }, [code, data]);
 
   useEffect(() => {
-    if (!data || data.room.status !== "judging" || !isHost || judgingRef.current) return;
+    if (data?.room.status !== "judging" || !isHost || judgingRef.current) return;
     judgingRef.current = true;
     setJudgingError("");
-    void fetch(`/api/rooms/${code}/judge`, { method: "POST" })
-      .then(async (response) => {
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || "Judging failed.");
-        await refresh();
-      })
-      .catch((reason: unknown) => {
-        setJudgingError(reason instanceof Error ? reason.message : "Judging failed.");
-      });
-  }, [code, data, isHost, refresh]);
+    let active = true;
+    const judgeUntilFinished = async () => {
+      try {
+        while (active) {
+          const response = await fetch(`/api/rooms/${code}/judge`, { method: "POST" });
+          const result = await response.json() as { error?: unknown; done?: unknown; completed?: unknown; total?: unknown };
+          if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Judging failed.");
+          if (typeof result.done !== "boolean") throw new Error("The judging service returned an invalid progress update.");
+          if (typeof result.completed === "number" && typeof result.total === "number") {
+            setJudgingProgress({ completed: result.completed, total: result.total });
+          }
+          if (result.done) {
+            await refresh();
+            return;
+          }
+          await new Promise((resolve) => window.setTimeout(resolve, 250));
+        }
+      } catch (reason) {
+        if (active) {
+          judgingRef.current = false;
+          setJudgingError(reason instanceof Error ? reason.message : "Judging failed.");
+        }
+      }
+    };
+    const startTimer = window.setTimeout(() => void judgeUntilFinished(), 0);
+    return () => {
+      active = false;
+      judgingRef.current = false;
+      window.clearTimeout(startTimer);
+    };
+  }, [code, data?.room.status, isHost, judgeRetry, refresh]);
 
   if (loading) {
     return <main className="grid min-h-screen place-items-center text-sm text-slate-400"><LoaderCircle className="mr-2 inline animate-spin" size={18} /> Loading arena…</main>;
@@ -634,10 +657,13 @@ export default function RoomPage() {
   }
 
   const chosenMode = currentPlayer.chosen_mode;
-  const finishedLeaderboard: LeaderboardEntry[] = [...players].map((player) => ({
-    player,
-    submission: submissions.find((item) => item.user_id === player.user_id),
-  })).sort((a, b) => (b.submission?.score ?? 0) - (a.submission?.score ?? 0));
+  const finishedLeaderboard: LeaderboardEntry[] = players
+    .filter((player) => player.role === "student" && player.seat_number !== null)
+    .map((player) => ({
+      player,
+      submission: submissions.find((item) => item.user_id === player.user_id),
+    }))
+    .sort((a, b) => (b.submission?.score ?? 0) - (a.submission?.score ?? 0));
   const promptLeaderboard = finishedLeaderboard.filter(({ player }) => player.chosen_mode === "prompt");
   const manualLeaderboard = finishedLeaderboard.filter(({ player }) => player.chosen_mode === "manual");
   const promptPreviewPlaceholder = `<!doctype html><html><body style="font-family:system-ui;display:grid;place-items:center;min-height:100vh;color:#64748b"><div style="text-align:center;padding:24px"><h2>${generationStatus || "Starting your preview…"}</h2><p>Your page will appear as soon as the first HTML arrives.</p></div></body></html>`;
@@ -746,8 +772,9 @@ export default function RoomPage() {
             <div className="rounded-3xl border border-white/[0.09] bg-[#11131e] p-8 sm:p-10">
               <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-violet-400/10 text-violet-200"><Trophy size={26} /></span>
               <h1 className="mt-5 text-2xl font-semibold text-white">The clock is up!</h1>
-              <p className="mt-2 text-sm leading-6 text-slate-400">{judgingError || "The arena is reviewing everyone’s builds and calculating the leaderboard."}</p>
-              {isHost && judgingError && <button onClick={() => { judgingRef.current = false; setJudgingError(""); void refresh(); }} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-violet-500 px-4 py-2.5 text-sm font-semibold"><RefreshCw size={15} /> Retry judging</button>}
+              <p className="mt-2 text-sm leading-6 text-slate-400">{judgingError || "The AI is reviewing student builds in small batches and calculating the leaderboard."}</p>
+              {isHost && judgingProgress && judgingProgress.total > 0 && <p className="mt-3 text-xs font-medium text-violet-200">{judgingProgress.completed} of {judgingProgress.total} submitted builds reviewed</p>}
+              {isHost && judgingError && <button onClick={() => { judgingRef.current = false; setJudgingError(""); setJudgeRetry((attempt) => attempt + 1); }} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-violet-500 px-4 py-2.5 text-sm font-semibold"><RefreshCw size={15} /> Retry judging</button>}
               {!judgingError && <LoaderCircle className="mx-auto mt-6 animate-spin text-violet-300" size={22} />}
               {actionError && <p className="mt-4 text-xs text-rose-200">{actionError}</p>}
             </div>
@@ -762,7 +789,7 @@ export default function RoomPage() {
                 <div>
                   <span className="inline-flex items-center gap-2 rounded-full border border-amber-200/15 bg-amber-200/[0.05] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-amber-100"><Trophy size={13} /> Round complete</span>
                   <h1 className="mt-4 text-3xl font-semibold tracking-tight text-white sm:text-4xl">Final leaderboard</h1>
-                  <p className="mt-2 text-sm text-slate-400">{room.title}<span className="mx-2 text-slate-600">/</span>{players.length} {players.length === 1 ? "competitor" : "competitors"}</p>
+                  <p className="mt-2 text-sm text-slate-400">{room.title}<span className="mx-2 text-slate-600">/</span>{finishedLeaderboard.length} {finishedLeaderboard.length === 1 ? "competitor" : "competitors"}</p>
                 </div>
                 <div className="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-black/10 px-4 py-3 sm:min-w-48">
                   <span className="grid size-9 place-items-center rounded-xl bg-rose-300/[0.08] text-rose-200"><Medal size={17} /></span>
@@ -772,7 +799,7 @@ export default function RoomPage() {
               <div className="relative mt-6 grid grid-cols-3 gap-2 border-t border-white/[0.08] pt-5 sm:max-w-2xl sm:gap-3">
                 <div className="rounded-xl border border-white/[0.06] bg-black/10 px-3 py-3 sm:px-4">
                   <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500">Competitors</p>
-                  <p className="mt-1 text-xl font-semibold text-white">{players.length}</p>
+                  <p className="mt-1 text-xl font-semibold text-white">{finishedLeaderboard.length}</p>
                 </div>
                 <div className="rounded-xl border border-violet-300/[0.12] bg-violet-300/[0.035] px-3 py-3 sm:px-4">
                   <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-violet-200/70">Prompt mode</p>

@@ -1,8 +1,8 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import {
-  Armchair, Check, Copy, Crown, LoaderCircle, Monitor, Play, Users,
+  Armchair, Check, ChevronLeft, ChevronRight, Copy, Crown, LoaderCircle, Monitor, Play, Users,
 } from "lucide-react";
 
 type LobbyRoom = {
@@ -189,12 +189,17 @@ export default function ClassroomLobby({
   onStart,
 }: ClassroomLobbyProps) {
   const studentSeatCount = Math.max(0, room.max_players - 1);
+  const seatsPerPage = 40;
+  const [seatPage, setSeatPage] = useState(0);
+  const seatPageCount = Math.max(1, Math.ceil(studentSeatCount / seatsPerPage));
+  const firstSeatNumber = seatPage * seatsPerPage + 1;
+  const visibleSeatCount = Math.max(0, Math.min(seatsPerPage, studentSeatCount - seatPage * seatsPerPage));
   const seatedPlayers = players.filter((player) => player.role === "student" && player.seat_number !== null);
   const studentsBySeat = new Map(seatedPlayers.map((player) => [Number(player.seat_number), player]));
   const host = players.find((player) => player.role === "host");
   const isUnseatedStudent = currentPlayer.role === "student" && currentPlayer.seat_number === null;
-  const seatRows = Array.from({ length: Math.ceil(studentSeatCount / 4) }, (_, row) =>
-    Array.from({ length: Math.min(4, studentSeatCount - row * 4) }, (_, index) => row * 4 + index + 1),
+  const seatRows = Array.from({ length: Math.ceil(visibleSeatCount / 4) }, (_, row) =>
+    Array.from({ length: Math.min(4, visibleSeatCount - row * 4) }, (_, index) => firstSeatNumber + row * 4 + index),
   );
 
   return (
@@ -292,7 +297,16 @@ export default function ClassroomLobby({
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-cyan-200/70">Student workstations</p>
             <h2 className="mt-1 text-lg font-semibold text-white">Choose your PC</h2>
           </div>
-          <p className="text-xs text-slate-500">Tap an open chair to take your seat</p>
+          <div className="flex flex-wrap items-center gap-2">
+            {studentSeatCount > seatsPerPage && (
+              <div className="flex items-center gap-1 rounded-xl border border-white/[0.07] bg-black/10 p-1">
+                <button type="button" aria-label="Previous workstation page" disabled={seatPage === 0} onClick={() => setSeatPage((page) => Math.max(0, page - 1))} className="grid size-8 place-items-center rounded-lg text-slate-300 transition hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-30"><ChevronLeft size={16} /></button>
+                <span className="px-1 text-[11px] text-slate-400">Desks {firstSeatNumber}–{Math.min(studentSeatCount, firstSeatNumber + visibleSeatCount - 1)} of {studentSeatCount}</span>
+                <button type="button" aria-label="Next workstation page" disabled={seatPage >= seatPageCount - 1} onClick={() => setSeatPage((page) => Math.min(seatPageCount - 1, page + 1))} className="grid size-8 place-items-center rounded-lg text-slate-300 transition hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-30"><ChevronRight size={16} /></button>
+              </div>
+            )}
+            <p className="text-xs text-slate-500">Tap an open chair to take your seat</p>
+          </div>
         </div>
         <div className="space-y-4">
           {seatRows.map((row, rowIndex) => (

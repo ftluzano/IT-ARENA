@@ -58,7 +58,7 @@ export async function POST(request: Request) {
     if (!brief || brief.length > 2000) return jsonError("Project brief is required (2,000 characters max).");
     if (!allowedModes.includes(mode)) return jsonError("Choose a valid game mode.");
     if (visibility !== "public" && visibility !== "private") return jsonError("Choose public or private room access.");
-    if (!Number.isInteger(maxPlayers) || maxPlayers < 2 || maxPlayers > 50) return jsonError("Max players must be between 2 and 50.");
+    if (!Number.isInteger(maxPlayers) || maxPlayers < 2 || maxPlayers > 1000) return jsonError("Max players must be between 2 and 1,000.");
     if (!allowedDurations.includes(durationSec)) return jsonError("Choose a valid round duration.");
     if (!Number.isInteger(promptLimit) || promptLimit < 1 || promptLimit > 10) return jsonError("Prompt limit must be between 1 and 10.");
     if (!Number.isInteger(lossPenalty) || lossPenalty < 0 || lossPenalty > 100) return jsonError("Loss deduction must be between 0 and 100 points.");

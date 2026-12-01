@@ -87,14 +87,14 @@ ${prompt}
 
 ${previousCode ? `EXISTING APP TO ITERATE ON:\n${previousCode.slice(0, 18000)}\n\nPreserve working features while implementing the request.` : ""}
 
-Return ONLY a complete, self-contained HTML document. Include all CSS and vanilla JavaScript inline. Use Tailwind CSS from https://cdn.tailwindcss.com. Do not use external libraries other than that CDN, do not use markdown fences, and make the result responsive and functional. Keep the page compact, focus on the core features, and target fewer than 2,000 output tokens. For a fast first preview, keep the head minimal, place visible semantic content at the start of the body, and put the Tailwind CDN script immediately before the closing body tag.`,
+Return ONLY a complete, self-contained HTML document. Include CSS inline and use Tailwind CSS from https://cdn.tailwindcss.com. Use vanilla JavaScript only when the requested features need it; omit JavaScript for static pages. Do not use other external libraries or markdown fences. Keep the page compact and responsive, with no unnecessary comments or duplicated markup, and target fewer than 2,000 output tokens. For a fast first preview, keep the head minimal, place visible semantic content at the start of the body, and put the Tailwind CDN script immediately before the closing body tag.`,
               }];
               const models = getRandomizedModels();
               send({ type: "status", status: "Connecting to an AI builder…" });
               const completion = await streamWithOpenRouter(messages, request.signal, {
                 model: models[0],
                 models: models.slice(1),
-                maxTokens: 2400,
+                maxTokens: 3600,
               });
               send({ type: "status", status: "Writing your website…" });
               for await (const text of completion) {

@@ -232,8 +232,9 @@ export default function HomePage() {
                   <label className={labelClass} htmlFor="max-players">Max players</label>
                   <div className="relative">
                     <Users className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-                    <input id="max-players" type="number" min="2" max="50" required className={`${inputClass} pl-9`} value={maxPlayers} onChange={(event) => setMaxPlayers(event.target.value)} />
+                    <input id="max-players" type="number" min="2" max="1000" required className={`${inputClass} pl-9`} value={maxPlayers} onChange={(event) => setMaxPlayers(event.target.value)} />
                   </div>
+                  <p className="mt-1 text-[11px] text-slate-500">2–1,000 participants, including the host.</p>
                 </div>
                 <div>
                   <label className={labelClass} htmlFor="duration">Round duration</label>
