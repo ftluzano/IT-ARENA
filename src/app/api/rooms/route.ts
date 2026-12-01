@@ -46,7 +46,6 @@ export async function POST(request: Request) {
     const body = await request.json();
     const title = asString(body.title).trim();
     const brief = asString(body.brief).trim();
-    const designTheme = asString(body.designTheme).trim();
     const mode = body.mode as BuildMode;
     const visibility = asString(body.visibility || "private");
     const maxPlayers = Number(body.maxPlayers);
@@ -76,7 +75,7 @@ export async function POST(request: Request) {
           {
             sql: `INSERT INTO rooms (id, code, host_user_id, title, brief, design_theme, visibility, mode, max_players, duration_sec, prompt_limit, loss_penalty, status, host_last_seen_at, created_at)
                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'lobby', ?, ?)`,
-            args: [id, code, identity.userId, title, brief, designTheme, visibility, mode, maxPlayers, durationSec, promptLimit, lossPenalty, now, now],
+            args: [id, code, identity.userId, title, brief, "", visibility, mode, maxPlayers, durationSec, promptLimit, lossPenalty, now, now],
           },
           {
             sql: `INSERT INTO room_players (id, room_id, user_id, display_name, avatar_url, role, chosen_mode, prompts_used, joined_at)

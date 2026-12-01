@@ -23,7 +23,6 @@ type Room = {
   host_user_id: string;
   title: string;
   brief: string;
-  design_theme: string;
   mode: "prompt" | "manual" | "mixed";
   max_players: number;
   duration_sec: number;
@@ -184,7 +183,7 @@ function LeaderboardSection({
                       {([
                         ["Functionality", feedback?.functionality],
                         ["UI / UX", feedback?.ui_ux],
-                        ["Brief / theme", feedback?.brief_or_theme_fit],
+                        ["Brief fit", feedback?.brief_or_theme_fit],
                       ] as const).map(([name, score]) => (
                         <div key={name} className="min-w-0">
                           <div className="mb-1.5 flex justify-between gap-2 text-[11px] text-slate-400"><span className="truncate">{name}</span><span className="font-mono text-slate-300">{score ?? 0}</span></div>
@@ -721,7 +720,6 @@ export default function RoomPage() {
                 <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-violet-400/10 text-violet-200"><Sparkles size={16} /></span>
                 <div><p className="text-[10px] font-medium uppercase tracking-[0.18em] text-violet-200/80">Your challenge</p><p className="mt-1 text-xs leading-5 text-slate-300 sm:text-sm">{room.brief}</p></div>
               </div>
-              {room.design_theme && <span className="shrink-0 rounded-full border border-cyan-300/20 bg-cyan-300/[0.06] px-3 py-1.5 text-xs text-cyan-100">Theme: {room.design_theme}</span>}
             </div>
 
             <div className="mb-3 flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#11131e]/70 p-1 lg:hidden">

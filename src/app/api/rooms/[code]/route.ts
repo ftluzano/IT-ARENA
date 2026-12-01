@@ -8,7 +8,7 @@ type RoomRow = {
   host_user_id: string;
   title: string;
   brief: string;
-  design_theme: string;
+  visibility: "public" | "private";
   mode: "prompt" | "manual" | "mixed";
   max_players: number;
   duration_sec: number;
@@ -21,7 +21,13 @@ type RoomRow = {
 };
 
 async function findRoom(code: string): Promise<RoomRow | undefined> {
-  const result = await getDb().execute({ sql: "SELECT * FROM rooms WHERE code = ?", args: [code] });
+  const result = await getDb().execute({
+    sql: `SELECT id, code, host_user_id, title, brief, visibility, mode, max_players,
+                 duration_sec, prompt_limit, loss_penalty, status, started_at, ends_at,
+                 host_last_seen_at, created_at
+          FROM rooms WHERE code = ?`,
+    args: [code],
+  });
   return result.rows[0] as unknown as RoomRow | undefined;
 }
 

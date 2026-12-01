@@ -6,7 +6,6 @@ type RoomData = {
   id: string;
   host_user_id: string;
   brief: string;
-  design_theme: string;
   loss_penalty: number;
   status: "lobby" | "active" | "judging" | "finished";
   ends_at: number | null;
@@ -95,7 +94,7 @@ function prepareJudgeCandidates(submissions: Array<Record<string, unknown>>): Ju
 
 async function evaluateBatch(
   batch: JudgeCandidate[],
-  room: Pick<RoomData, "brief" | "design_theme">,
+  room: Pick<RoomData, "brief">,
 ): Promise<Evaluation[]> {
   const response = await generateWithOpenRouter([
     {
@@ -105,13 +104,13 @@ async function evaluateBatch(
 Score each category from 0 to 100:
 - functionality: 40% of the final score. Judge completeness and plausibility of requested features, navigation, forms, and controls from the source.
 - ui_ux: 30%. Judge visual hierarchy, readability, consistency, responsive implementation, and basic accessibility.
-- brief_or_theme_fit: 30%. Judge alignment with the project brief; for Manual Code, also consider the requested design theme.
+- brief_or_theme_fit: 30%. Judge alignment with the project brief.
 
 Use the full scale consistently: 0-19 is absent or unusable, 20-39 is weak, 40-59 is partly complete, 60-79 is solid with notable gaps, 80-89 is very good, and 90-100 is exceptional and well-supported by evidence. Give concise, constructive feedback naming one strength and the most important improvement. Return only JSON shaped as {"evaluations":[{"entry_id":"...","functionality":0,"ui_ux":0,"brief_or_theme_fit":0,"feedback":"..."}]}. Return exactly one result for every supplied entry_id, with no extras or duplicates.`,
     },
     {
       role: "user",
-      content: `Project brief:\n${room.brief}\n\nManual-code design theme:\n${room.design_theme || "Not specified"}\n\nEvaluate these anonymous apps. entry_id is only a response key; do not infer identity or use it when scoring. For Prompt Mode, assess fit to the project brief. For Manual Code, assess both the project brief and design theme.\n\n${JSON.stringify(batch.map(({ entryId, buildMode, html }) => ({ entry_id: entryId, build_mode: buildMode, html })))}`,
+      content: `Project brief:\n${room.brief}\n\nEvaluate these anonymous apps. entry_id is only a response key; do not infer identity or use it when scoring. Assess each build's fit to the project brief regardless of build mode.\n\n${JSON.stringify(batch.map(({ entryId, buildMode, html }) => ({ entry_id: entryId, build_mode: buildMode, html })))}`,
     },
   ], { jsonMode: true });
 
@@ -152,7 +151,7 @@ Use the full scale consistently: 0-19 is absent or unusable, 20-39 is weak, 40-5
 
 async function evaluateSubmissions(
   candidates: JudgeCandidate[],
-  room: Pick<RoomData, "brief" | "design_theme">,
+  room: Pick<RoomData, "brief">,
 ): Promise<Evaluation[]> {
   const batches = Array.from({ length: Math.ceil(candidates.length / JUDGE_BATCH_SIZE) }, (_, index) =>
     candidates.slice(index * JUDGE_BATCH_SIZE, (index + 1) * JUDGE_BATCH_SIZE),
@@ -190,7 +189,10 @@ export async function POST(_request: Request, context: { params: Promise<{ code:
     const { code: rawCode } = await context.params;
     const code = rawCode.toUpperCase();
     const db = getDb();
-    const roomResult = await db.execute({ sql: "SELECT * FROM rooms WHERE code = ?", args: [code] });
+    const roomResult = await db.execute({
+      sql: "SELECT id, host_user_id, brief, loss_penalty, status, ends_at FROM rooms WHERE code = ?",
+      args: [code],
+    });
     const room = roomResult.rows[0] as unknown as RoomData | undefined;
     if (!room) return jsonError("Room not found.", 404);
     if (room.host_user_id !== identity.userId) return jsonError("Only the host can finalize judging.", 403);

@@ -4,7 +4,7 @@ import { ThemeProvider } from "@/components/ThemeProvider";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "DevArena — Classroom coding arena",
+  title: "DevArena",
   description: "A multiplayer web development arena for BSIT classrooms.",
 };
 

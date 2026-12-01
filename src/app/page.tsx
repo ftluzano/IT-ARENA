@@ -9,8 +9,6 @@ import { ArrowRight, Check, Globe2, LockKeyhole, Trophy, Users } from "lucide-re
 import { ThemeToggle } from "@/components/ThemeProvider";
 import devArenaLogo from "./images/dev1.png";
 
-const themePresets = ["Neo-brutalist", "Glassmorphism", "Retro terminal", "Minimal editorial"];
-
 const inputClass = "w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10";
 const labelClass = "mb-2 block text-sm font-medium text-slate-700";
 
@@ -98,7 +96,6 @@ export default function HomePage() {
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [brief, setBrief] = useState("");
-  const [theme, setTheme] = useState(themePresets[0]);
   const [mode, setMode] = useState<"prompt" | "manual">("prompt");
   const [visibility, setVisibility] = useState<RoomVisibility>("private");
   const [maxPlayers, setMaxPlayers] = useState("12");
@@ -181,7 +178,7 @@ export default function HomePage() {
       const response = await fetch("/api/rooms", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, brief, designTheme: theme, mode, visibility, maxPlayers, durationSec, promptLimit, lossPenalty }),
+        body: JSON.stringify({ title, brief, mode, visibility, maxPlayers, durationSec, promptLimit, lossPenalty }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not create the room.");
@@ -311,15 +308,6 @@ export default function HomePage() {
               <label className={labelClass} htmlFor="project-brief">Project brief</label>
               <textarea id="project-brief" className={`${inputClass} min-h-32 resize-y leading-6`} required maxLength={2000} placeholder="Describe the app students should build…" value={brief} onChange={(event) => setBrief(event.target.value)} />
             </div>
-
-            {mode === "manual" && (
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <label className={labelClass} htmlFor="design-theme">Design theme</label>
-                <select id="design-theme" className={inputClass} value={theme} onChange={(event) => setTheme(event.target.value)}>
-                  {themePresets.map((item) => <option key={item}>{item}</option>)}
-                </select>
-              </div>
-            )}
 
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
               <p className="mb-4 text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Round settings</p>

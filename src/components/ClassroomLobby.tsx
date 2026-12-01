@@ -9,7 +9,6 @@ type LobbyRoom = {
   code: string;
   title: string;
   brief: string;
-  design_theme: string;
   mode: "prompt" | "manual" | "mixed";
   max_players: number;
   duration_sec: number;
@@ -225,7 +224,7 @@ export default function ClassroomLobby({
             <div className="rounded-xl border border-white/[0.07] bg-black/10 px-3 py-2.5">
               <p className="text-[9px] font-semibold uppercase tracking-[0.17em] text-slate-500">Lab setup</p>
               <p className="mt-1 text-xs text-slate-200">{room.mode === "mixed" ? "Mixed mode" : room.mode === "prompt" ? "Prompt mode" : "Manual code"} · {Math.round(room.duration_sec / 60)} min</p>
-              <p className="mt-1 text-[11px] text-slate-500">{room.design_theme ? `Theme: ${room.design_theme}` : `${room.prompt_limit} prompts per player`}</p>
+              <p className="mt-1 text-[11px] text-slate-500">{room.mode === "prompt" ? `${room.prompt_limit} prompts per player` : room.mode === "manual" ? "HTML, CSS, and JavaScript editor" : "Students choose a build mode"}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex min-w-[145px] items-center gap-2 rounded-xl border border-emerald-300/15 bg-emerald-300/[0.04] px-3 py-2.5">
