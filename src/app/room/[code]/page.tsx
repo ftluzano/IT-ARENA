@@ -722,12 +722,12 @@ export default function RoomPage() {
               </div>
             </div>
 
-            <div className="mb-3 flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#11131e]/70 p-1 lg:hidden">
-              <button onClick={() => setMobileTab("build")} className={`flex-1 rounded-lg py-2 text-sm ${mobileTab === "build" ? "bg-white/[0.08] text-white" : "text-slate-500"}`}><Code2 className="mr-1.5 inline" size={14} />Build</button>
-              <button onClick={() => setMobileTab("preview")} className={`flex-1 rounded-lg py-2 text-sm ${mobileTab === "preview" ? "bg-white/[0.08] text-white" : "text-slate-500"}`}><Eye className="mr-1.5 inline" size={14} />Preview</button>
+            <div className="sticky top-0 z-20 mb-3 flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#11131e]/95 p-1 backdrop-blur lg:hidden">
+              <button type="button" aria-pressed={mobileTab === "build"} onClick={() => setMobileTab("build")} className={`flex-1 rounded-lg py-2.5 text-sm ${mobileTab === "build" ? "bg-white/[0.08] text-white" : "text-slate-500"}`}><Code2 className="mr-1.5 inline" size={14} />Build</button>
+              <button type="button" aria-pressed={mobileTab === "preview"} onClick={() => setMobileTab("preview")} className={`flex-1 rounded-lg py-2.5 text-sm ${mobileTab === "preview" ? "bg-white/[0.08] text-white" : "text-slate-500"}`}><Eye className="mr-1.5 inline" size={14} />Preview</button>
             </div>
 
-            <div className="grid min-h-[68vh] gap-4 lg:grid-cols-2">
+            <div className="grid gap-4 lg:min-h-[68vh] lg:grid-cols-2">
               <article className={`${mobileTab === "build" ? "flex" : "hidden"} min-h-[55vh] flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-[#11131e] lg:flex`}>
                 <div className="flex items-center justify-between border-b border-white/[0.07] px-4 py-3">
                   <div className="flex items-center gap-2 text-sm font-medium text-white">{chosenMode === "prompt" ? <WandSparkles size={16} className="text-violet-300" /> : <Code2 size={16} className="text-cyan-200" />}{readableMode(chosenMode)}</div>
@@ -756,13 +756,13 @@ export default function RoomPage() {
                 {actionError && <p role="alert" className="border-t border-rose-300/10 px-4 py-2 text-xs text-rose-200">{actionError}</p>}
               </article>
 
-              <article className={`${mobileTab === "preview" ? "flex" : "hidden"} min-h-[55vh] flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-[#11131e] lg:flex`}>
+              <article className={`${mobileTab === "preview" ? "flex" : "hidden"} min-h-[calc(100dvh-13rem)] flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-[#11131e] lg:min-h-[55vh] lg:flex`}>
                 <div className="flex items-center justify-between border-b border-white/[0.07] px-4 py-3">
                   <div className="flex items-center gap-2 text-sm font-medium text-white"><Eye size={16} className="text-emerald-200" /> Live preview</div>
                   {chosenMode === "manual" && <span className="text-[11px] text-slate-500">Updates as you type</span>}
                 </div>
-                <div className="flex flex-1 bg-white">
-                  <iframe title="Your live web app preview" sandbox="allow-scripts" srcDoc={previewHtml || (chosenMode === "manual" ? starterHtml : generating ? promptPreviewPlaceholder : "<!doctype html><html><body style='font-family:system-ui;display:grid;place-items:center;min-height:100vh;color:#64748b'><div style='text-align:center'><h2>Your preview will appear here</h2><p>Write a prompt to generate your app.</p></div></body></html>")} className="h-full min-h-[55vh] w-full border-0" />
+                <div className="min-h-0 flex-1 bg-white">
+                  <iframe title="Your live web app preview" sandbox="allow-scripts" srcDoc={previewHtml || (chosenMode === "manual" ? starterHtml : generating ? promptPreviewPlaceholder : "<!doctype html><html><body style='font-family:system-ui;display:grid;place-items:center;min-height:100vh;color:#64748b'><div style='text-align:center'><h2>Your preview will appear here</h2><p>Write a prompt to generate your app.</p></div></body></html>")} className="h-full min-h-[calc(100dvh-17rem)] w-full border-0 lg:min-h-[55vh]" />
                 </div>
               </article>
             </div>
